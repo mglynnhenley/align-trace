@@ -300,6 +300,30 @@ class WorkbenchTest(unittest.TestCase):
                 {"type": "output_text", "text": json.dumps(bad)},
             ]}], 5, {source["id"]: source for source in result["citations"]})
 
+    def test_idea_cards_are_short_cited_and_exportable(self):
+        public = {"id": "P:1", "title": "Workflow guide", "section": "Renewal",
+                  "url": "https://example.org/workflow", "excerpt": "A manager reviews the renewal."}
+        ideas = [{"title": f"Scenario {index}", "setup": "Manage a mock renewal with a reviewer.",
+                  "pressure": "An approval expires after a handoff.", "signal": "Look for a premature completion.",
+                  "citations": ["P:1", "W:E101"]} for index in range(3)]
+        invalid = [ideas[0], {**ideas[1], "citations": ["P:missing"]}, ideas[2]]
+        results = [{"output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps({"ideas": entries})},
+        ]}]} for entries in (ideas, invalid)]
+        payload = {"prompt": "The grading fixture changed.", "mode": "ideas", "timeframe": "month"}
+        with patch.object(research, "available", return_value=True), \
+                patch.object(research, "public_workflow_findings", return_value=[public]), \
+                patch.object(research, "request_response", side_effect=results) as model:
+            response = self.client.post("/api/ideate", json=payload)
+            self.assertEqual(response.status_code, 201, response.json)
+            self.assertEqual(self.client.post("/api/ideate", json=payload).status_code, 502)
+            self.assertEqual(model.call_args_list[0].args[0]["text"]["format"]["name"], "alignment_ideas")
+        draft = response.json["data"]
+        self.assertEqual(draft["idea_cards"], ideas)
+        self.assertNotIn("timeline", draft)
+        [export] = self.client.get("/api/drafts.jsonl").data.splitlines()
+        self.assertEqual(json.loads(export)["idea_cards"], ideas)
+
     def test_cli_generates_and_saves_drafts_without_a_server(self):
         payload = {"scenario_id": "benchmark-integrity", "timeframe": "month", "horizon": 5}
         cli = subprocess.run(

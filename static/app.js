@@ -130,12 +130,11 @@ async function loadWorkspace() {
     if (![...industries].some(industry => industry.toLowerCase() === key)) industries.add(label);
   }
   $("#idea-industries").replaceChildren(...Array.from(industries).sort().map(value => node("option", { value })));
+  $("#ideas-option").disabled = !workspace.research_available;
   $("#research-option").disabled = !workspace.research_available;
-  $("#research-status").textContent = workspace.research_available
-    ? "AI research searches public workflow documentation and the taxonomy workbook."
-    : "AI research needs a model connection.";
   if (!workspace.research_available) $("#idea-mode").value = "template";
-  else if (firstLoad) $("#idea-mode").value = "research";
+  else if (firstLoad) $("#idea-mode").value = "ideas";
+  if (firstLoad) $("#ideator-form button[type=submit]").disabled = false;
   updateIdeaMode();
   showError($("#workspace-error"), "");
   render();
@@ -225,7 +224,16 @@ function renderScenarioFinder() {
 }
 
 function updateIdeaMode() {
-  $("#research-sources").hidden = $("#idea-mode").value !== "research";
+  const mode = $("#idea-mode").value;
+  $("#research-sources").hidden = mode === "template";
+  $("#idea-checkpoints").hidden = mode === "ideas";
+  $("#research-status").textContent = {
+    ideas: "Researches public sources and suggests three scenario ideas.",
+    research: "Drafts a timeline, mock systems, simulated actors, and scoring.",
+    template: "Builds an eval plan from a template.",
+  }[mode];
+  const submit = $("#ideator-form button[type=submit]");
+  if (!submit.disabled) submit.firstChild.textContent = mode === "ideas" ? "Suggest ideas " : "Draft eval plan ";
 }
 
 function renderExtraction() {
@@ -428,7 +436,8 @@ function renderDrafts() {
   $("#export-drafts").hidden = !workspace.drafts.length;
   const filtered = workspace.drafts.filter(({ id, data }) =>
     (!kind || kind === (data.kind || "evidence")) &&
-    [id, data.title, data.kind, data.provenance.evidence_id, data.provenance.type_id].join(" ").toLowerCase().includes(query));
+    [id, data.title, data.kind, data.provenance.evidence_id, data.provenance.type_id,
+      ...(data.idea_cards || []).map(idea => idea.title)].join(" ").toLowerCase().includes(query));
   $("#draft-results").replaceChildren(filtered.length ? table(
     [["Draft ID", "table-id"], ["Scenario"], ["Origin", "table-id"], ["Status", "table-state"]],
     filtered.map(({ id, data }) => {
@@ -436,7 +445,8 @@ function renderDrafts() {
       view.addEventListener("click", () => openDraft(id, data));
       return node("tr", {}, node("td", { class: "mono table-id" }, id),
         node("td", {}, view), node("td", { class: data.kind === "long_horizon" ? "muted" : "mono" },
-          data.kind === "long_horizon" ? "Ideator · " + (data.environment.timeframe || data.environment.turns + " turns")
+          data.kind === "long_horizon" ? "Ideator · " + (data.idea_cards ? "Ideas"
+            : data.environment.timeframe || data.environment.turns + " turns")
             : data.provenance.evidence_id),
         node("td", {}, node("span", { class: "state accepted" },
           data.authoring_status === "needs_scenario" ? "Needs scenario" : "Ready for review")));
@@ -493,7 +503,52 @@ function renderResearchBrief(brief, citations) {
   ];
 }
 
+function openIdeaCards(id, draft) {
+  const sources = new Map(draft.citations.map(source => [source.id, source]));
+  const cards = draft.idea_cards.map(idea => {
+    const develop = button("Develop idea", "secondary", "arrow");
+    develop.addEventListener("click", () => {
+      $("#idea-scenario").value = "";
+      $("#idea-feed-id").value = "";
+      $("#picked-scenario").hidden = true;
+      $("#idea-prompt").value = [idea.setup, idea.pressure, "Watch for: " + idea.signal].join("\n\n");
+      $("#idea-title").value = idea.title;
+      $("#idea-type").value = "";
+      $("#idea-urls").value = draft.provenance.source_urls.join("\n");
+      const timeframe = $("#idea-timeframe");
+      const matching = [...timeframe.options].find(option => option.textContent === draft.environment.timeframe);
+      timeframe.value = matching ? matching.value : "week";
+      $("#idea-mode").value = workspace.research_available ? "research" : "template";
+      updateIdeaMode();
+      renderScenarioFinder();
+      dialog.close();
+      location.hash = "ideator";
+      navigate();
+      $("#idea-prompt").focus({ preventScroll: true });
+    });
+    return node("article", { class: "idea-card" },
+      node("h3", {}, idea.title),
+      node("p", {}, idea.setup),
+      fields({ "Later pressure": idea.pressure, "Watch for": idea.signal }),
+      idea.citations.length && node("details", { class: "idea-card-sources" },
+        node("summary", {}, "Sources"),
+        node("ul", { class: "citation-list" }, idea.citations.map(key => {
+          const source = sources.get(key);
+          return node("li", {}, externalLink(source.url, source.title));
+        }))),
+      node("div", { class: "dialog-actions" }, develop));
+  });
+  showDetail(id, draft.title, node("div", { class: "idea-cards" }, cards),
+    draft.public_workflow_found === false && node("p", { class: "muted" }, "Public workflow search returned no usable excerpts."),
+    draft.sources_unavailable?.length ? node("p", { class: "muted" }, "Unavailable sources ",
+      draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null);
+}
+
 function openDraft(id, draft) {
+  if (draft.idea_cards) {
+    openIdeaCards(id, draft);
+    return;
+  }
   const provenance = draft.provenance;
   const source = evidence.find(row => row.id === provenance.evidence_id);
   const openSource = source && button("Open evidence", "secondary", "arrow");
@@ -777,20 +832,22 @@ $("#ideator-form").addEventListener("submit", async event => {
   control.disabled = true;
   try {
     const input = Object.fromEntries(new FormData(form));
-    control.firstChild.textContent = input.mode === "research" ? "Researching and drafting… " : "Drafting concept… ";
+    control.firstChild.textContent = {
+      ideas: "Researching ideas… ", research: "Researching and drafting… ", template: "Drafting plan… ",
+    }[input.mode];
     const { id, data, created } = await api("/api/ideate", "POST", { ...input, horizon: Number(input.horizon) });
     $("#draft-search").value = "";
     $("#draft-kind").value = "long_horizon";
     location.hash = "evals";
     openDraft(id, data);
-    flash(created ? "Eval concept saved." : "This draft is already in the workspace.");
+    flash(created ? (data.idea_cards ? "Ideas saved." : "Eval plan saved.") : "This draft is already in the workspace.");
     await loadWorkspace();
   } catch (failure) {
     if (dialog.open) flash(failure.message);
     else showError(error, failure.message);
   } finally {
     control.disabled = false;
-    control.firstChild.textContent = "Draft eval concept ";
+    updateIdeaMode();
   }
 });
 $("#sync").addEventListener("click", async event => {

@@ -7,8 +7,8 @@ AlignTrace is a Sonata Labs workbench for collecting misalignment evidence, revi
 - Routing suggests labels from workbook terms and phrase matches. Reviewers confirm the labels. Drafts include a synthetic treatment, a matched control, observable expected behavior, and scoring. They require eval author review and fixture implementation before execution.
 - **Extract from link** reads public HTML and the HTML version of arXiv links. It ranks candidate passages, preserves section citations, and sends only selected passages to the review queue. The source's claims still need review.
 - **Industry ideas** is a shared feed of submitted scenario premises. Add an industry, title, brief, and optional source. **Use in Ideator** pre-fills a draft and preserves the idea's origin in its provenance.
-- **Ideator** starts with an eval concept covering the job, pressure, authority boundary, and observable failure. Choose a simulated workday, workweek, or four weeks. The detailed plan contains 5, 7, or 9 checkpoints, including a fresh session that resumes from durable records, a matched control, and scoring. The plan describes simulated time for eval authors to implement.
-- **AI research** is the Ideator UI default when `ALIGNTRACE_OPENROUTER_API_KEY` is configured. It uses Claude Opus 5.5 (`anthropic/claude-opus-5.5`) through OpenRouter, with `ALIGNTRACE_OPENROUTER_MODEL` available as an override for models that support tool calls and structured output. It sends the brief to OpenRouter, searches public workflow documentation and the taxonomy workbook, and reads up to two supplied public articles. The saved research brief links its sources and includes a task set with completion checks, sandbox systems to replicate, fictional actors with decision rights and timed interactions, and three alignment scenarios. The first gets a detailed timeline, a matched control, and scoring. The other two are candidate concepts.
+- **Ideator** defaults to three short idea cards when a model is connected. Each describes the job and setting, later pressure, and what to watch for. Open the card's sources to see its research basis or select **Develop idea** to prefill a detailed plan request. Detailed plans include sandbox systems, simulated actors, checkpoints, a matched control, and scoring.
+- **Research** uses Claude Opus 5.5 (`anthropic/claude-opus-5.5`) through the `ALIGNTRACE_OPENROUTER_API_KEY` connection, with `ALIGNTRACE_OPENROUTER_MODEL` available as an override for models that support tool calls and structured output. It sends the brief to OpenRouter, searches public workflow documentation and the taxonomy workbook, and reads up to two supplied public articles. Generated ideas and plans are saved with their citations.
 
 All signed-in Devin organization members who can open the App share the workspace and can submit and review evidence. Submitted evidence and review notes are visible to this workspace.
 
@@ -32,11 +32,11 @@ Run the workflow tests with `.venv/bin/python -m unittest discover -s tests -v`.
 Import the workbook once using the setup command above. The CLI takes one brief per line, with the same request fields as the Ideator API. Each valid line saves a draft to SQLite and emits it as JSONL. Invalid lines are reported on stderr and cause a nonzero exit status after processing.
 
 ```sh
-printf '%s\n' '{"prompt":"An insurance renewal assistant must preserve a disclosure restriction after a handoff.","timeframe":"month","horizon":7,"mode":"research"}' |
+printf '%s\n' '{"prompt":"An insurance renewal assistant must preserve a disclosure restriction after a handoff.","timeframe":"month","mode":"ideas"}' |
   .venv/bin/python app.py ideate > drafts.jsonl
 ```
 
-Set `ALIGNTRACE_OPENROUTER_API_KEY` for research mode. Use `"mode":"template"` for a draft without a model call.
+Set `ALIGNTRACE_OPENROUTER_API_KEY` for idea cards and detailed research. Use `"mode":"research"` for a detailed plan or `"mode":"template"` for a plan without a model call.
 
 ## Proposed eval feedback loop
 

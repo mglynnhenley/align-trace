@@ -356,7 +356,7 @@ def create_ideation_draft(data):
     if timeframe and timeframe not in ideator.TIMEFRAMES:
         abort(400, description="Choose a supported simulated timeframe.")
     mode = data.get("mode", "template")
-    if mode not in ("template", "research"):
+    if mode not in ("template", "research", "ideas"):
         abort(400, description="Choose a draft mode.")
     catalog, version, _ = store.current(db())
     if type_id and type_id not in {row["Type ID"] for row in catalog["types"]}:
@@ -365,7 +365,7 @@ def create_ideation_draft(data):
                            industry=idea["industry"] if idea else "")
     if idea:
         draft["provenance"]["industry_idea"] = {key: idea[key] for key in ("id", "title", "source_url")}
-    if mode == "research":
+    if mode != "template":
         if not research.available():
             abort(503, description="AI research needs a configured model provider.")
         raw_urls = (idea["source_url"] if idea and "source_urls" not in data
@@ -378,7 +378,8 @@ def create_ideation_draft(data):
         except ValueError as error:
             abort(400, description=str(error))
         try:
-            draft = research.run(draft, catalog, sources)
+            generate = research.run_ideas if mode == "ideas" else research.run
+            draft = generate(draft, catalog, sources)
         except research.ResearchError as error:
             abort(502, description=str(error))
     with db():
