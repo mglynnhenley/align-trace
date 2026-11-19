@@ -227,6 +227,7 @@ class WorkbenchTest(unittest.TestCase):
             reader.assert_called_once()
             self.assertEqual(reader.call_args.args[:2], ([arxiv], 1))
             self.assertEqual(model.call_count, 2)
+            self.assertEqual([call.kwargs["tools_pending"] for call in model.call_args_list], [True, False])
         result = response.json["data"]
         self.assertEqual(result["generation"], "research")
         self.assertEqual([stage["time"] for stage in result["timeline"]],

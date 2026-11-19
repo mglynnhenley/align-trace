@@ -69,15 +69,15 @@ def available():
     return bool(os.environ.get("ALIGNTRACE_OPENROUTER_API_KEY", "").strip())
 
 
-def provider_request(messages, deadline, require_tool):
+def provider_request(messages, deadline, tools_pending):
     key = os.environ.get("ALIGNTRACE_OPENROUTER_API_KEY", "").strip()
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise ResearchError("Research timed out. Try fewer sources or use the template.")
     body = {
-        "model": os.environ.get("ALIGNTRACE_OPENROUTER_MODEL", "openai/gpt-4.1-mini"),
+        "model": os.environ.get("ALIGNTRACE_OPENROUTER_MODEL", "anthropic/claude-opus-5.5"),
         "instructions": INSTRUCTIONS, "input": messages, "tools": TOOLS,
-        "tool_choice": "required" if require_tool else "auto",
+        "tool_choice": "auto" if tools_pending else "none",
         "text": {"format": {"type": "json_schema", "name": "long_horizon_eval", "strict": True, "schema": SCHEMA}},
         "max_output_tokens": 4000, "store": False,
     }
@@ -175,7 +175,7 @@ def run(base, catalog, sources):
     }, ensure_ascii=False)}]
     references, articles, searches = {}, {}, {}
     for round_index in range(4):
-        response = provider_request(messages, deadline, require_tool=round_index == 0)
+        response = provider_request(messages, deadline, tools_pending=len(articles) < len(sources) or not searches)
         output = response.get("output") or []
         calls = [item for item in output if item.get("type") == "function_call"]
         if not calls:
