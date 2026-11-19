@@ -3,7 +3,7 @@
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
 const names = { intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Taxonomy",
-  ideas: "Industry ideas", ideator: "Task mining", evals: "Eval drafts" };
+  ideas: "Industry ideas", ideator: "Task mining", evals: "Saved ideas & drafts" };
 const statusNames = { pending: "Needs review", accepted: "Accepted", excluded: "Excluded", workbook: "Workbook finding" };
 const config = {
   types: ["Type ID", "Name", "Parent category"],
@@ -429,24 +429,28 @@ function renderDrafts() {
   const query = $("#draft-search").value.trim().toLowerCase();
   const kind = $("#draft-kind").value;
   $("#export-drafts").hidden = !workspace.drafts.length;
-  const filtered = workspace.drafts.filter(({ id, data }) =>
-    (!kind || kind === (data.kind || "evidence")) &&
-    [id, data.title, data.kind, data.provenance.evidence_id, data.provenance.type_id,
-      ...(data.idea_cards || []).map(idea => idea.title)].join(" ").toLowerCase().includes(query));
+  const filtered = workspace.drafts.filter(({ id, data }) => {
+    const entryType = data.idea_cards ? "ideas" : "draft";
+    const origin = data.idea_cards ? "ideas" : (data.kind || "evidence");
+    return (!kind || kind === entryType || kind === origin) &&
+      [id, data.title, data.kind, data.provenance.evidence_id, data.provenance.type_id,
+        ...(data.idea_cards || []).map(idea => idea.title)].join(" ").toLowerCase().includes(query);
+  });
   $("#draft-results").replaceChildren(filtered.length ? table(
-    [["Draft ID", "table-id"], ["Scenario"], ["Origin", "table-id"], ["Status", "table-state"]],
+    [["ID", "table-id"], ["Title"], ["Type"], ["Origin", "table-id"], ["Status", "table-state"]],
     filtered.map(({ id, data }) => {
       const view = node("button", { type: "button", class: "table-link" }, data.title);
       view.addEventListener("click", () => openDraft(id, data));
       return node("tr", {}, node("td", { class: "mono table-id" }, id),
-        node("td", {}, view), node("td", { class: data.kind === "long_horizon" ? "muted" : "mono" },
+        node("td", {}, view), node("td", {}, data.idea_cards ? "Task ideas" : "Eval draft"),
+        node("td", { class: data.kind === "long_horizon" ? "muted" : "mono" },
           data.kind === "long_horizon" ? (data.idea_cards ? "Task mining"
             : "Ideator · " + (data.environment.timeframe || data.environment.turns + " turns"))
             : data.provenance.evidence_id),
         node("td", {}, node("span", { class: "state accepted" },
           data.authoring_status === "needs_scenario" ? "Needs scenario" : "Ready for review")));
     })
-  ) : node("p", { class: "empty" }, workspace.drafts.length ? "No drafts match your search."
+  ) : node("p", { class: "empty" }, workspace.drafts.length ? "No saved entries match."
     : "Find tasks from a brief, taxonomy label, or reviewed finding."));
 }
 
@@ -834,7 +838,7 @@ $("#ideator-form").addEventListener("submit", async event => {
     control.firstChild.textContent = "Finding tasks… ";
     const { id, data, created } = await api("/api/ideate", "POST", input);
     $("#draft-search").value = "";
-    $("#draft-kind").value = "long_horizon";
+    $("#draft-kind").value = input.mode === "ideas" ? "ideas" : "long_horizon";
     location.hash = "evals";
     openDraft(id, data);
     flash(created ? "Ideas saved." : "These ideas are already in the workspace.");

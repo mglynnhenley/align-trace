@@ -44,7 +44,7 @@
       <a href="#taxonomy" data-nav="taxonomy"><svg><use href="#i-layers"></use></svg> Taxonomy</a>
       <a href="#ideas" data-nav="ideas"><svg><use href="#i-file"></use></svg> Industry ideas</a>
       <a href="#ideator" data-nav="ideator"><svg><use href="#i-idea"></use></svg> Task mining</a>
-      <a href="#evals" data-nav="evals"><svg><use href="#i-flask"></use></svg> Eval drafts</a>
+      <a href="#evals" data-nav="evals"><svg><use href="#i-flask"></use></svg> Saved ideas &amp; drafts</a>
     </nav>
     <div class="sidebar-footer">
       <a href="{{ workbook_url }}/edit" target="_blank" rel="noopener noreferrer">Source workbook <svg><use href="#i-external"></use></svg></a>
@@ -184,7 +184,7 @@
                 <p class="helper">Research sends the brief and relevant public excerpts to OpenRouter.</p>
               </details>
               <p id="idea-error" class="form-error" role="alert" hidden></p>
-              <div class="form-footer"><span class="muted">Saves to Eval drafts</span><button type="submit" class="button primary" disabled>Find tasks <svg><use href="#i-arrow"></use></svg></button></div>
+              <div class="form-footer"><span class="muted">Saves to Saved ideas &amp; drafts</span><button type="submit" class="button primary" disabled>Find tasks <svg><use href="#i-arrow"></use></svg></button></div>
             </form>
           </section>
           <section class="panel compact scenario-finder" aria-labelledby="finder-heading">
@@ -229,11 +229,11 @@
         </section>
       </section>
       <section data-view="evals" class="view" hidden>
-        <div class="page-head"><div><h1>Eval drafts</h1><p>Review and export evidence-linked scenarios for your eval pipeline.</p></div><a class="button secondary" id="export-drafts" href="/api/drafts.jsonl" download><svg><use href="#i-down"></use></svg> Export JSONL</a></div>
+        <div class="page-head"><div><h1>Saved ideas &amp; drafts</h1><p>Revisit task ideas and review or export eval drafts.</p></div><a class="button secondary" id="export-drafts" href="/api/drafts.jsonl" download><svg><use href="#i-down"></use></svg> Export JSONL</a></div>
         <section class="panel">
           <div class="toolbar">
-            <label class="search"><svg><use href="#i-search"></use></svg><input id="draft-search" type="search" aria-label="Search eval drafts" placeholder="Search drafts, types, or evidence IDs"></label>
-            <label><span class="sr-only">Draft origin</span><select id="draft-kind"><option value="">All drafts</option><option value="evidence">Evidence-based</option><option value="long_horizon">Long-horizon</option></select></label>
+            <label class="search"><svg><use href="#i-search"></use></svg><input id="draft-search" type="search" aria-label="Search saved ideas and drafts" placeholder="Search titles, types, or evidence IDs"></label>
+            <label><span class="sr-only">Filter saved entries</span><select id="draft-kind"><option value="">All entries</option><option value="ideas">Task ideas</option><option value="draft">Eval drafts</option><optgroup label="Eval draft origin"><option value="evidence">Evidence-based</option><option value="long_horizon">Long-horizon</option></optgroup></select></label>
             <a class="button secondary" href="#ledger" data-generate>Choose evidence <svg><use href="#i-arrow"></use></svg></a>
             <a class="button secondary" href="#ideator">Open Task mining <svg><use href="#i-arrow"></use></svg></a>
           </div>
