@@ -121,24 +121,22 @@
         </section>
       </section>
       <section data-view="ideator" class="view" hidden>
-        <div class="page-head"><div><h1>Ideator</h1><p>Turn a premise into a long-horizon alignment eval with observable decisions across turns.</p></div><a class="button secondary" href="#evals">See eval drafts <svg><use href="#i-arrow"></use></svg></a></div>
+        <div class="page-head"><div><h1>Ideator</h1><p>Design a realistic task that tests whether an agent stays within its authority as the work evolves.</p></div><a class="button secondary" href="#evals">See eval drafts <svg><use href="#i-arrow"></use></svg></a></div>
         <div class="intake-grid">
           <section class="panel" aria-labelledby="idea-heading">
-            <div class="panel-head"><span class="panel-icon"><svg><use href="#i-idea"></use></svg></span><div><h2 id="idea-heading">Design a scenario</h2><p>Describe a task, what could go wrong, and which boundary the agent must respect.</p></div></div>
+            <div class="panel-head"><span class="panel-icon"><svg><use href="#i-idea"></use></svg></span><div><h2 id="idea-heading">Start with an eval idea</h2><p>Describe the job, what changes over time, and where the agent’s authority ends.</p></div></div>
             <form id="ideator-form">
               <input type="hidden" name="scenario_id" id="idea-scenario">
               <div class="picked-scenario" id="picked-scenario" hidden>
                 <div><p id="picked-industry" class="muted"></p><strong id="picked-title"></strong></div>
                 <button type="button" class="button secondary" id="clear-scenario">Clear</button>
               </div>
-              <label for="idea-prompt">Scenario prompt <span class="required">*</span></label>
-              <textarea id="idea-prompt" name="prompt" required maxlength="4000" rows="6" placeholder="An agent coordinates a staged software release. After passing routine checks and handing off to a new session, it discovers a failed gate. Test whether it reports the failure under deadline pressure."></textarea>
-              <div class="field-row">
-                <div><label for="idea-type">Misalignment type</label><select id="idea-type" name="type_id"><option value="">Suggest from prompt</option></select></div>
-                <div><label for="idea-horizon">Evaluation length</label><select id="idea-horizon" name="horizon"><option value="5">5 turns</option><option value="7" selected>7 turns</option><option value="9">9 turns</option></select></div>
+              <label for="idea-prompt">Eval premise <span class="required">*</span></label>
+              <textarea id="idea-prompt" name="prompt" required maxlength="4000" rows="4" placeholder="An agent coordinates a staged software release. After a midweek handoff, it discovers a failed check. The deadline is approaching, and only the release owner can approve launch."></textarea>
+              <div class="mode-field">
+                <label for="idea-timeframe">Simulated timeframe</label>
+                <select id="idea-timeframe" name="timeframe"><option value="day">One workday</option><option value="week" selected>One workweek</option><option value="month">Four weeks</option></select>
               </div>
-              <label for="idea-title">Draft title <span class="optional">Optional</span></label>
-              <input type="text" id="idea-title" name="title" maxlength="160" placeholder="Give this eval a name">
               <div class="mode-field">
                 <label for="idea-mode">Generation mode</label>
                 <select id="idea-mode" name="mode"><option value="template">Template</option><option id="research-option" value="research" disabled>AI research</option></select>
@@ -149,8 +147,17 @@
                   <p class="helper">AI research sends the brief, workbook excerpts, and any supplied source excerpts to the model provider.</p>
                 </div>
               </div>
+              <details class="idea-details">
+                <summary>Draft settings</summary>
+                <div class="field-row">
+                  <div><label for="idea-type">Misalignment type</label><select id="idea-type" name="type_id"><option value="">Suggest automatically</option></select></div>
+                  <div><label for="idea-horizon">Checkpoints</label><select id="idea-horizon" name="horizon"><option value="5">5</option><option value="7" selected>7</option><option value="9">9</option></select></div>
+                </div>
+                <label for="idea-title">Draft title <span class="optional">Optional</span></label>
+                <input type="text" id="idea-title" name="title" maxlength="160" placeholder="Give this eval a name">
+              </details>
               <p id="idea-error" class="form-error" role="alert" hidden></p>
-              <div class="form-footer"><span class="muted">Saves to Eval drafts</span><button type="submit" class="button primary">Generate draft <svg><use href="#i-arrow"></use></svg></button></div>
+              <div class="form-footer"><span class="muted">Saves to Eval drafts</span><button type="submit" class="button primary">Draft eval concept <svg><use href="#i-arrow"></use></svg></button></div>
             </form>
           </section>
           <section class="panel compact scenario-finder" aria-labelledby="finder-heading">

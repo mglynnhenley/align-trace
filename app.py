@@ -316,14 +316,17 @@ def ideate():
     type_id = text_field(data, "type_id", 32)
     horizon = data.get("horizon", 7)
     if type(horizon) is not int or horizon not in {5, 7, 9}:
-        abort(400, description="Choose a 5-, 7-, or 9-turn scenario.")
+        abort(400, description="Choose 5, 7, or 9 checkpoints.")
+    timeframe = text_field(data, "timeframe", 16)
+    if timeframe and timeframe not in ideator.TIMEFRAMES:
+        abort(400, description="Choose a supported simulated timeframe.")
     mode = data.get("mode", "template")
     if mode not in ("template", "research"):
         abort(400, description="Choose a draft mode.")
     catalog, version, _ = store.current(db())
     if type_id and type_id not in {row["Type ID"] for row in catalog["types"]}:
         abort(400, description="Choose a valid misalignment type.")
-    draft = ideator.design(catalog, version, prompt, title, type_id, horizon, scenario_id)
+    draft = ideator.design(catalog, version, prompt, title, type_id, horizon, scenario_id, timeframe)
     if mode == "research":
         if not research.available():
             abort(503, description="AI research needs a configured model provider.")

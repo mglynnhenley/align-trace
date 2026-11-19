@@ -223,6 +223,9 @@ dialog::backdrop { background: var(--backdrop); }
 .picked-scenario p { font-size: 12px; }
 .mode-field { margin-top: 12px; }
 #research-sources { margin-top: 12px; }
+.idea-details { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.idea-details > summary { cursor: pointer; font-weight: 600; }
+#ideator-form .idea-details label + input { margin-top: 6px; }
 .citation-list { margin: 6px 0 12px; padding-inline-start: 21px; overflow-wrap: anywhere; }
 .citation-list a { color: var(--accent); text-decoration: underline; }
 .timeline { margin: 12px 0; padding: 0 0 0 26px; }

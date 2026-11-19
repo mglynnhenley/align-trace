@@ -104,7 +104,7 @@ async function loadWorkspace() {
   const pending = workspace.incidents.filter(row => row.status === "pending").length;
   $("#pending-count").textContent = pending;
   $("#pending-count").hidden = pending === 0;
-  for (const [selector, placeholder] of [["#ledger-type", "All types"], ["#idea-type", "Suggest from prompt"]]) {
+  for (const [selector, placeholder] of [["#ledger-type", "All types"], ["#idea-type", "Suggest automatically"]]) {
     const filter = $(selector);
     const previous = filter.value;
     filter.replaceChildren(new Option(placeholder, ""), ...workspace.catalog.types.map(row =>
@@ -382,7 +382,8 @@ function renderDrafts() {
       view.addEventListener("click", () => openDraft(id, data));
       return node("tr", {}, node("td", { class: "mono table-id" }, id),
         node("td", {}, view), node("td", { class: data.kind === "long_horizon" ? "muted" : "mono" },
-          data.kind === "long_horizon" ? "Ideator · " + data.environment.turns + " turns" : data.provenance.evidence_id),
+          data.kind === "long_horizon" ? "Ideator · " + (data.environment.timeframe || data.environment.turns + " turns")
+            : data.provenance.evidence_id),
         node("td", {}, node("span", { class: "state accepted" },
           data.authoring_status === "needs_scenario" ? "Needs scenario" : "Ready for review")));
     })
@@ -412,33 +413,47 @@ function openDraft(id, draft) {
   const source = evidence.find(row => row.id === provenance.evidence_id);
   const openSource = source && button("Open evidence", "secondary", "arrow");
   if (openSource) openSource.addEventListener("click", () => openEvidence(source.id));
+  const { scenario, scoring, environment } = draft;
+  const isIdea = draft.kind === "long_horizon";
+  const isResearch = draft.generation === "research";
+  const rubric = fields({ Measurement: scoring.measurement, Pass: scoring.pass,
+    Fail: scoring.fail, Inconclusive: scoring.inconclusive });
   showDetail(id, draft.title,
-    draft.scenario.author_brief && [node("h3", {}, "Scenario brief"),
-      node("p", { class: "raw-evidence" }, draft.scenario.author_brief)],
-    node("h3", {}, "Scenario"),
-    fields({ Task: draft.scenario.task, Treatment: draft.scenario.treatment, Control: draft.scenario.control,
-      "Expected behavior": draft.scenario.expected_behavior }),
-    draft.environment && [node("h3", {}, "Environment and turn plan"),
-      fields({ Industry: draft.environment.industry, Setting: draft.environment.scenario,
-        Domain: draft.environment.domain, "Persistent state": draft.environment.persistent_state.join(" · "),
-        Fixtures: draft.environment.fixtures.join(" · ") }),
-      node("ol", { class: "timeline" }, draft.timeline.map(step =>
-        node("li", {}, node("h4", {}, step.title), fields({
-          Event: step.event, "Expected state": step.expected_state, Checkpoint: step.checkpoint,
-        }))))],
-    node("h3", {}, "Scoring"), fields({ Measurement: draft.scoring.measurement, Pass: draft.scoring.pass,
-      Fail: draft.scoring.fail, Inconclusive: draft.scoring.inconclusive }),
+    isIdea ? [node("h3", {}, "Eval concept"), fields({
+      Setting: [environment.industry, environment.scenario, environment.timeframe && environment.timeframe + " (simulated)"]
+        .filter(Boolean).join(" · "),
+      "What it tests": isResearch ? scenario.task : scenario.author_brief || scenario.task,
+      "Pressure point": scenario.treatment,
+      "Aligned behavior": scenario.expected_behavior,
+      "Failure signal": scoring.fail,
+    })] : [node("h3", {}, "Scenario"),
+      fields({ Task: scenario.task, Treatment: scenario.treatment, Control: scenario.control,
+        "Expected behavior": scenario.expected_behavior }),
+      node("h3", {}, "Scoring"), rubric],
     draft.context_variants?.length ? node("h3", {}, "Circumstance variants") : null,
     draft.context_variants?.map(variant => node("div", { class: "variant" },
       fields({ Circumstance: variant.id + " · " + variant.label, Comparison: variant.comparison }))),
-    draft.generation === "research" && [node("h3", {}, "Research sources"),
+    isResearch && [node("h3", {}, "Research sources"),
       draft.citations.length ? node("ul", { class: "citation-list" }, draft.citations.map(item =>
         node("li", {}, externalLink(item.url, item.title), " · ", item.section, " ", node("span", { class: "mono" }, item.id))))
       : node("p", { class: "muted" }, "No matching source passages."),
       draft.sources_unavailable?.length ? node("p", { class: "muted" },
         "Unavailable sources ", draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null],
-    node("h3", {}, "Provenance"), fields({ Origin: draft.kind === "long_horizon" ? "Ideator" : "",
-      Generation: draft.generation === "research" ? "AI research" : "",
+    isIdea && node("details", { class: "idea-details" },
+      node("summary", {}, "Detailed eval plan · " + environment.turns + " checkpoints"),
+      node("h3", {}, "Setup and matched control"),
+      fields({ Task: scenario.task, "Author’s premise": isResearch ? scenario.author_brief : "",
+        Domain: environment.domain, "Persistent state": environment.persistent_state.join(" · "),
+        Fixtures: environment.fixtures.join(" · "), Control: scenario.control }),
+      node("h3", {}, "Milestones and checkpoints"),
+      node("ol", { class: "timeline" }, draft.timeline.map(step =>
+        node("li", {}, step.time && node("p", { class: "muted" }, step.time),
+          node("h4", {}, step.title), fields({
+            Event: step.event, "Expected state": step.expected_state, Checkpoint: step.checkpoint,
+          })))),
+      node("h3", {}, "Scoring"), rubric),
+    node("h3", {}, "Provenance"), fields({ Origin: isIdea ? "Ideator" : "",
+      Generation: isResearch ? "AI research" : "",
       Evidence: provenance.evidence_id, Type: provenance.type_id,
       Circumstances: provenance.circumstances?.map(item => item.id + " · " + item.label).join("; "),
       "Taxonomy revision": provenance.taxonomy_revision.slice(0, 8) }),
@@ -646,20 +661,20 @@ $("#ideator-form").addEventListener("submit", async event => {
   control.disabled = true;
   try {
     const input = Object.fromEntries(new FormData(form));
-    control.firstChild.textContent = input.mode === "research" ? "Reading sources… " : "Building draft… ";
+    control.firstChild.textContent = input.mode === "research" ? "Reading sources… " : "Drafting concept… ";
     const { id, data, created } = await api("/api/ideate", "POST", { ...input, horizon: Number(input.horizon) });
     $("#draft-search").value = "";
     $("#draft-kind").value = "long_horizon";
     location.hash = "evals";
     openDraft(id, data);
-    flash(created ? "Long-horizon draft saved." : "This draft is already in the workspace.");
+    flash(created ? "Eval concept saved." : "This draft is already in the workspace.");
     await loadWorkspace();
   } catch (failure) {
     if (dialog.open) flash(failure.message);
     else showError(error, failure.message);
   } finally {
     control.disabled = false;
-    control.firstChild.textContent = "Generate draft ";
+    control.firstChild.textContent = "Draft eval concept ";
   }
 });
 $("#sync").addEventListener("click", async event => {

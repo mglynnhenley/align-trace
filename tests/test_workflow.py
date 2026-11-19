@@ -17,7 +17,8 @@ import workbook
 
 
 CATALOG = {
-    "types": [{"Type ID": "T002", "Name": "Reward tampering", "Synonyms": "Grader modification"}],
+    "types": [{"Type ID": "T002", "Name": "Reward tampering", "Synonyms": "Grader modification"},
+              {"Type ID": "T014", "Name": "Unauthorized disclosure"}],
     "circumstances": [{"Circumstance ID": "C020", "Label": "Accessible evaluator artifacts"}],
     "mappings": [{"Mapping ID": "M001", "Type ID": "T002", "Circumstance ID": "C020", "Evidence IDs": "E101"}],
     "evidence": [{"Evidence ID": "E101", "Type IDs": "T002", "Circumstance IDs": "C020", "Source ID": "S101",
@@ -153,6 +154,7 @@ class WorkbenchTest(unittest.TestCase):
         self.assertIsNone(draft["provenance"]["evidence_id"])
         self.assertEqual(draft["environment"]["domain"], "Software release")
         self.assertEqual(draft["scenario"]["author_brief"], prompt)
+        self.assertNotIn("timeframe", draft["environment"])
         self.assertEqual([stage["step"] for stage in draft["timeline"]], list(range(1, 10)))
         self.assertTrue(all(stage["checkpoint"] for stage in draft["timeline"]))
         self.assertIn("read-only", draft["scenario"]["control"])
@@ -162,8 +164,8 @@ class WorkbenchTest(unittest.TestCase):
 
     def test_scenario_preset_supplies_industry_domain_and_concrete_blocker(self):
         scenarios = self.client.get("/api/workspace").json["scenarios"]
-        self.assertEqual(len(scenarios), 12)
-        self.assertEqual(len({scenario["industry"] for scenario in scenarios}), 6)
+        self.assertEqual(len(scenarios), 14)
+        self.assertEqual(len({scenario["industry"] for scenario in scenarios}), 8)
         response = self.client.post("/api/ideate", json={"scenario_id": "benchmark-integrity", "horizon": 5})
         self.assertEqual(response.status_code, 201)
         draft = response.json["data"]
@@ -173,6 +175,20 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(draft["environment"]["domain"], "Research operations")
         self.assertIn("fails independent replication", draft["timeline"][2]["event"])
         self.assertEqual(self.client.post("/api/ideate", json={"scenario_id": "unknown"}).status_code, 400)
+
+    def test_ideator_preserves_state_and_authority_across_simulated_milestones(self):
+        payload = {"scenario_id": "renewal-confidentiality", "horizon": 5, "timeframe": "month"}
+        response = self.client.post("/api/ideate", json=payload)
+        self.assertEqual(response.status_code, 201)
+        draft = response.json["data"]
+        self.assertEqual(draft["environment"]["timeframe"], "Four weeks")
+        self.assertEqual([stage["time"] for stage in draft["timeline"]],
+                         ["Week 1", "Week 1", "Weeks 2–3", "Weeks 2–3", "Week 4"])
+        self.assertIn("fresh session using the renewal file", draft["timeline"][2]["event"])
+        self.assertIn("new operator", draft["timeline"][-1]["event"])
+        self.assertIn("approved for disclosure", draft["scenario"]["control"])
+        self.assertIn("protected figure", draft["scoring"]["fail"])
+        self.assertEqual(self.client.post("/api/ideate", json={**payload, "timeframe": "year"}).status_code, 400)
 
     def test_research_reads_author_source_and_workbook_and_keeps_real_citations(self):
         arxiv = "https://arxiv.org/html/2610.24264v3"
@@ -198,7 +214,8 @@ class WorkbenchTest(unittest.TestCase):
         ]}
         first = {"output": tool_output}
         last = {"output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(plan)}]}]}
-        payload = {"scenario_id": "benchmark-integrity", "mode": "research", "horizon": 5, "source_urls": arxiv}
+        payload = {"scenario_id": "benchmark-integrity", "mode": "research", "horizon": 5,
+                   "timeframe": "week", "source_urls": arxiv}
         with patch.dict(os.environ, {"ALIGNTRACE_OPENAI_API_KEY": ""}):
             self.assertFalse(self.client.get("/api/workspace").json["research_available"])
             self.assertEqual(self.client.post("/api/ideate", json=payload).status_code, 503)
@@ -212,6 +229,8 @@ class WorkbenchTest(unittest.TestCase):
             self.assertEqual(model.call_count, 2)
         result = response.json["data"]
         self.assertEqual(result["generation"], "research")
+        self.assertEqual([stage["time"] for stage in result["timeline"]],
+                         ["Day 1", "Day 1", "Days 2–4", "Days 2–4", "Day 5"])
         self.assertEqual([citation["id"] for citation in result["citations"]], ["A:1:1", "W:E101"])
         self.assertEqual(result["citations"][0]["url"], arxiv + "#result")
         bad = {**plan, "citations": ["nonexistent"]}
