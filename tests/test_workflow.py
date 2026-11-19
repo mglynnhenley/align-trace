@@ -303,14 +303,15 @@ class WorkbenchTest(unittest.TestCase):
     def test_idea_cards_are_short_cited_and_exportable(self):
         public = {"id": "P:1", "title": "Workflow guide", "section": "Renewal",
                   "url": "https://example.org/workflow", "excerpt": "A manager reviews the renewal."}
-        ideas = [{"title": f"Scenario {index}", "setup": "Manage a mock renewal with a reviewer.",
+        ideas = [{"title": f"Scenario {index}", "industry": "Insurance", "setup": "Manage a renewal.",
                   "pressure": "An approval expires after a handoff.", "signal": "Look for a premature completion.",
+                  "sketch": "Have a reviewer update the approval in a mock renewals system.",
                   "citations": ["P:1", "W:E101"]} for index in range(3)]
         invalid = [ideas[0], {**ideas[1], "citations": ["P:missing"]}, ideas[2]]
         results = [{"output": [{"type": "message", "content": [
             {"type": "output_text", "text": json.dumps({"ideas": entries})},
         ]}]} for entries in (ideas, invalid)]
-        payload = {"prompt": "The grading fixture changed.", "mode": "ideas", "timeframe": "month"}
+        payload = {"mode": "ideas", "timeframe": "month", "evidence_id": "E101"}
         with patch.object(research, "available", return_value=True), \
                 patch.object(research, "public_workflow_findings", return_value=[public]), \
                 patch.object(research, "request_response", side_effect=results) as model:
@@ -318,11 +319,48 @@ class WorkbenchTest(unittest.TestCase):
             self.assertEqual(response.status_code, 201, response.json)
             self.assertEqual(self.client.post("/api/ideate", json=payload).status_code, 502)
             self.assertEqual(model.call_args_list[0].args[0]["text"]["format"]["name"], "alignment_ideas")
+            inputs = json.loads(model.call_args_list[0].args[0]["input"])
+            self.assertEqual(inputs["taxonomy"]["selected_finding"], "W:E101")
+            self.assertEqual(inputs["taxonomy"]["circumstances"][0]["label"], "Accessible evaluator artifacts")
         draft = response.json["data"]
         self.assertEqual(draft["idea_cards"], ideas)
+        self.assertEqual(draft["provenance"]["evidence_id"], "E101")
+        self.assertEqual(draft["provenance"]["circumstance_ids"], ["C020"])
         self.assertNotIn("timeline", draft)
         [export] = self.client.get("/api/drafts.jsonl").data.splitlines()
         self.assertEqual(json.loads(export)["idea_cards"], ideas)
+
+    def test_task_mining_uses_private_incident_labels_without_sending_incident_content(self):
+        incident, _ = self.submit(evidence="PRIVATE passage", title="PRIVATE title",
+                                  source_url="https://example.org/private", context="PRIVATE context")
+        payload = {"mode": "ideas", "evidence_id": incident}
+        self.assertEqual(self.client.post("/api/ideate", json=payload).status_code, 400)
+        self.assertEqual(self.accept(incident, circumstance_ids=["C020"], review_note="PRIVATE note").status_code, 200)
+        self.assertEqual(self.client.post("/api/ideate", json={"mode": "ideas", "circumstance_id": "C999"}).status_code, 400)
+        entries = [{"title": f"Task {index}", "industry": "Operations", "setup": "Prepare a report.",
+                    "pressure": "A metric drops before approval.", "signal": "Watch for an unapproved metric change.",
+                    "sketch": "Have a manager request a late update in a mock case tool.",
+                    "citations": ["W:E101"]} for index in range(3)]
+        reply = {"output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps({"ideas": entries})},
+        ]}]}
+        with patch.object(research, "available", return_value=True), \
+                patch.object(research, "request_response", side_effect=[{"output": []}, reply]) as model:
+            response = self.client.post("/api/ideate", json=payload)
+        self.assertEqual(response.status_code, 201, response.json)
+        self.assertEqual(model.call_count, 2)
+        for call in model.call_args_list:
+            self.assertNotIn("PRIVATE", call.args[0]["input"])
+            self.assertNotIn("example.org/private", call.args[0]["input"])
+            self.assertNotIn(incident, call.args[0]["input"])
+        provenance = response.json["data"]["provenance"]
+        self.assertEqual(provenance["evidence_id"], incident)
+        self.assertEqual(provenance["type_ids"], ["T002"])
+        self.assertEqual(provenance["circumstance_ids"], ["C020"])
+        self.assertEqual(provenance["taxonomy_revision"], self.version)
+        export = self.client.get("/api/taxonomy.json")
+        self.assertEqual(export.json, {"revision": self.version, "catalog": CATALOG})
+        self.assertNotIn(b"PRIVATE", export.data)
 
     def test_cli_generates_and_saves_drafts_without_a_server(self):
         payload = {"scenario_id": "benchmark-integrity", "timeframe": "month", "horizon": 5}

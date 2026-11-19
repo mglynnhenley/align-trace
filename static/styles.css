@@ -229,16 +229,17 @@ dialog::backdrop { background: var(--backdrop); }
 .picked-scenario { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-hover); }
 .picked-scenario p { font-size: 12px; }
 .mode-field { margin-top: 12px; }
-#research-sources { margin-top: 12px; }
 .idea-details { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
 .idea-details > summary { cursor: pointer; font-weight: 600; }
-#ideator-form .idea-details label + input { margin-top: 6px; }
+#ideator-form select { width: 100%; min-width: 0; }
 .idea-cards { display: grid; gap: 10px; }
 .idea-card { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
 .idea-card h3 { margin: 0 0 6px; font-size: 16px; }
 .idea-card > p { margin-bottom: 10px; }
+.idea-card > .idea-industry { margin-bottom: 4px; }
 .idea-card-sources { margin-top: 8px; }
 .idea-card-sources summary { cursor: pointer; color: var(--accent); }
+.idea-card-sources > p { margin-top: 6px; }
 .citation-list { margin: 6px 0 12px; padding-inline-start: 21px; overflow-wrap: anywhere; }
 .citation-list a { color: var(--accent); text-decoration: underline; }
 .research-entry { border-top: 1px solid var(--border); padding: 7px 0; overflow-wrap: anywhere; }

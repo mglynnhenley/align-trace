@@ -333,6 +333,34 @@ def ideate():
     return jsonify(result), 201 if result["created"] else 200
 
 
+def task_mining_seed(data, catalog, version, type_id):
+    circumstance_id = text_field(data, "circumstance_id", 32)
+    evidence_id = text_field(data, "evidence_id", 32)
+    types, circumstances = [], []
+    if evidence_id:
+        published = next((row for row in catalog["evidence"] if row["Evidence ID"] == evidence_id), None)
+        if published:
+            types = workbook.split_ids(published["Type IDs"])
+            circumstances = workbook.split_ids(published["Circumstance IDs"])
+        else:
+            incident = get_incident(evidence_id)
+            if incident["status"] != "accepted":
+                abort(400, description="Choose published or accepted evidence for task mining.")
+            version = incident["catalog_version"]
+            catalog = store.catalog_at(db(), version)
+            types, circumstances = incident["type_ids"], incident["circumstance_ids"]
+    if type_id:
+        types = [type_id]
+    if circumstance_id:
+        circumstances = [circumstance_id]
+    type_names = {row["Type ID"]: row["Name"] for row in catalog["types"]}
+    circumstance_names = {row["Circumstance ID"]: row["Label"] for row in catalog["circumstances"]}
+    if set(types) - type_names.keys() or set(circumstances) - circumstance_names.keys():
+        abort(400, description="Choose labels from the evidence’s taxonomy revision or clear the evidence selection.")
+    label = " · ".join([type_names[key] for key in types] + [circumstance_names[key] for key in circumstances])
+    return catalog, version, {"type_ids": types, "circumstance_ids": circumstances, "evidence_id": evidence_id}, label
+
+
 def create_ideation_draft(data):
     scenario_id = text_field(data, "scenario_id", 64)
     preset = ideator.SCENARIOS.get(scenario_id)
@@ -344,10 +372,8 @@ def create_ideation_draft(data):
     idea = db().execute("SELECT * FROM industry_ideas WHERE id=?", (idea_id,)).fetchone() if idea_id else None
     if idea_id and idea is None:
         abort(404, description="Industry idea not found.")
-    prompt = text_field(data, "prompt", 4_000, required=not (preset or idea))
-    if not prompt:
-        prompt = idea["brief"] if idea else preset.brief
-    title = text_field(data, "title", 160) or (idea["title"] if idea else "")
+    prompt = text_field(data, "prompt", 4_000)
+    title = text_field(data, "title", 160)
     type_id = text_field(data, "type_id", 32)
     horizon = data.get("horizon", 7)
     if type(horizon) is not int or horizon not in {5, 7, 9}:
@@ -359,10 +385,29 @@ def create_ideation_draft(data):
     if mode not in ("template", "research", "ideas"):
         abort(400, description="Choose a draft mode.")
     catalog, version, _ = store.current(db())
-    if type_id and type_id not in {row["Type ID"] for row in catalog["types"]}:
+    seed, label = None, ""
+    if mode == "ideas":
+        catalog, version, seed, label = task_mining_seed(data, catalog, version, type_id)
+        type_id = next(iter(seed["type_ids"]), "")
+    elif type_id and type_id not in {row["Type ID"] for row in catalog["types"]}:
         abort(400, description="Choose a valid misalignment type.")
+    if not prompt:
+        if idea:
+            prompt = idea["brief"]
+        elif preset:
+            prompt = preset.brief
+        elif label:
+            prompt = "Find operational tasks where these alignment risks could arise: " + label
+        elif seed and seed["evidence_id"]:
+            prompt = "Find operational tasks where the condition in the selected finding could arise."
+        else:
+            abort(400, description="Enter a prompt or choose a taxonomy label or evidence finding.")
+    title = title or (idea["title"] if idea else label[:160])
     draft = ideator.design(catalog, version, prompt, title, type_id, horizon, scenario_id, timeframe,
                            industry=idea["industry"] if idea else "")
+    if seed:
+        draft["provenance"].update(evidence_id=seed["evidence_id"] or None, type_ids=seed["type_ids"],
+                                   circumstance_ids=seed["circumstance_ids"])
     if idea:
         draft["provenance"]["industry_idea"] = {key: idea[key] for key in ("id", "title", "source_url")}
     if mode != "template":
@@ -384,7 +429,7 @@ def create_ideation_draft(data):
             abort(502, description=str(error))
     with db():
         db().execute("BEGIN IMMEDIATE")
-        draft_id, created = save_draft(draft, "", version)
+        draft_id, created = save_draft(draft, draft["provenance"]["evidence_id"] or "", version)
     return {"id": draft_id, "data": draft, "created": bool(created)}
 
 
@@ -395,6 +440,14 @@ def draft_export():
                               ensure_ascii=False) + "\n" for row in rows)
     return Response(body, mimetype="application/x-ndjson",
                     headers={"Content-Disposition": "attachment; filename=aligntrace-eval-drafts.jsonl"})
+
+
+@app.get("/api/taxonomy.json")
+def taxonomy_export():
+    catalog, version, _ = store.current(db())
+    body = json.dumps({"revision": version, "catalog": catalog}, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    return Response(body, mimetype="application/json",
+                    headers={"Content-Disposition": "attachment; filename=aligntrace-taxonomy.json"})
 
 
 def csv_cell(value):

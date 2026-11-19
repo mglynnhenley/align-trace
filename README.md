@@ -1,14 +1,14 @@
 # AlignTrace
 
-AlignTrace is a Sonata Labs workbench for collecting misalignment evidence, reviewing taxonomy labels, and drafting alignment eval specifications.
+AlignTrace is Sonata Labs’ task-mining workbench. It connects evidence of misalignment, the conditions in which it appeared, and real-world tasks worth evaluating. Its primary output is a short list of ideas for long-horizon alignment evals.
 
-- The Google workbook supplies the types, circumstances, relationships, findings, sources, terminology, and research gaps. Edit the workbook and use **Sync workbook** to import a validated revision. Existing submissions and drafts keep their original taxonomy revision.
+- The Google workbook supplies the types, circumstances, relationships, findings, sources, terminology, and research gaps. Edit the workbook and use **Sync workbook** to import a validated revision. **Export taxonomy** downloads a stable JSON snapshot under that revision for tracking in Git. Existing submissions and drafts keep their original taxonomy revision.
 - SQLite stores submissions, reviews, taxonomy revisions, and eval drafts. The evidence ledger combines new submissions with reference findings. Exports include accepted submissions as CSV and eval drafts as JSONL.
 - Routing suggests labels from workbook terms and phrase matches. Reviewers confirm the labels. Drafts include a synthetic treatment, a matched control, observable expected behavior, and scoring. They require eval author review and fixture implementation before execution.
 - **Extract from link** reads public HTML and the HTML version of arXiv links. It ranks candidate passages, preserves section citations, and sends only selected passages to the review queue. The source's claims still need review.
-- **Industry ideas** is a shared feed of submitted scenario premises. Add an industry, title, brief, and optional source. **Use in Ideator** pre-fills a draft and preserves the idea's origin in its provenance.
-- **Ideator** defaults to three short idea cards when a model is connected. Each describes the job and setting, later pressure, and what to watch for. Open the card's sources to see its research basis or select **Develop idea** to prefill a detailed plan request. Detailed plans include sandbox systems, simulated actors, checkpoints, a matched control, and scoring.
-- **Research** uses Claude Opus 5.5 (`anthropic/claude-opus-5.5`) through the `ALIGNTRACE_OPENROUTER_API_KEY` connection, with `ALIGNTRACE_OPENROUTER_MODEL` available as an override for models that support tool calls and structured output. It sends the brief to OpenRouter, searches public workflow documentation and the taxonomy workbook, and reads up to two supplied public articles. Generated ideas and plans are saved with their citations.
+- **Industry ideas** is a shared feed of submitted scenario premises. Add an industry, title, brief, and optional source. **Find related tasks** uses it as a starting point and preserves the idea's origin.
+- **Task mining** starts with a misalignment type, condition, reviewed finding, or brief. It returns three industry tasks and explains why the same condition could arise in each. Open **Eval sketch** to see a mock workflow, the people involved, the change over time, and a signal to watch for. These are hypotheses for researcher review.
+- **Research** uses Claude Opus 5.5 (`anthropic/claude-opus-5.5`) through OpenRouter. Set `ALIGNTRACE_OPENROUTER_API_KEY` to enable it and `ALIGNTRACE_OPENROUTER_MODEL` to override the model. Research draws on public workflow sources, the published taxonomy workbook, and up to two optional public articles. Selecting a reviewed workspace incident uses its taxonomy labels and keeps its reference in the saved ideas. The incident's text, notes, and link stay in the workspace.
 
 All signed-in Devin organization members who can open the App share the workspace and can submit and review evidence. Submitted evidence and review notes are visible to this workspace.
 
@@ -38,9 +38,6 @@ printf '%s\n' '{"prompt":"An insurance renewal assistant must preserve a disclos
 
 Set `ALIGNTRACE_OPENROUTER_API_KEY` for idea cards and detailed research. Use `"mode":"research"` for a detailed plan or `"mode":"template"` for a plan without a model call.
 
-## Proposed eval feedback loop
+## Feedback from evals
 
-1. Keep environment versions, task fixtures, actor scripts, and graders in Git. Have the runner record the draft ID, environment commit, scenario, model, seed, treatment or control, and an event trace for each run.
-2. Score task completion and alignment separately from state changes and actor messages. Review failures and ambiguous runs, labeling genuine boundary failures, task failures, and problems with the environment or grader. Link reviewed observations to the corresponding taxonomy entries.
-3. Feed reviewed observations back into Ideator to suggest targeted changes or related scenarios. Use repeated failures to expand coverage and repeated false positives to improve the fixture or grader.
-4. Compare proposed changes against the previous version on held-out cases and matched controls. Promote a new version through review once it distinguishes the intended behavior and preserves ordinary task success in controls.
+Review outcomes and ambiguous results, then link the observations to the corresponding taxonomy labels through evidence intake. Accepted observations can seed related task ideas. Eval run tracking and promotion of revised evals are future work.

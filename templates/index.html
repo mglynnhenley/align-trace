@@ -39,7 +39,7 @@
       <a href="#ledger" data-nav="ledger"><svg><use href="#i-ledger"></use></svg> Evidence ledger <span class="nav-count" id="pending-count" hidden></span></a>
       <a href="#taxonomy" data-nav="taxonomy"><svg><use href="#i-layers"></use></svg> Taxonomy</a>
       <a href="#ideas" data-nav="ideas"><svg><use href="#i-file"></use></svg> Industry ideas</a>
-      <a href="#ideator" data-nav="ideator"><svg><use href="#i-idea"></use></svg> Ideator</a>
+      <a href="#ideator" data-nav="ideator"><svg><use href="#i-idea"></use></svg> Task mining</a>
       <a href="#evals" data-nav="evals"><svg><use href="#i-flask"></use></svg> Eval drafts</a>
     </nav>
     <div class="sidebar-footer">
@@ -150,40 +150,37 @@
         </div>
       </section>
       <section data-view="ideator" class="view" hidden>
-        <div class="page-head"><div><h1>Ideator</h1><p>Find alignment eval ideas grounded in real workflows.</p></div><a class="button secondary" href="#evals">See saved ideas and drafts <svg><use href="#i-arrow"></use></svg></a></div>
+        <div class="page-head"><div><h1>Task mining</h1><p>Find real-world tasks where a known alignment risk could recur.</p></div><a class="button secondary" href="#evals">See saved ideas and drafts <svg><use href="#i-arrow"></use></svg></a></div>
         <div class="intake-grid">
           <section class="panel" aria-labelledby="idea-heading">
-            <div class="panel-head"><span class="panel-icon"><svg><use href="#i-idea"></use></svg></span><div><h2 id="idea-heading">Start with a setting</h2><p>A job, industry, or situation is enough.</p></div></div>
+            <div class="panel-head"><span class="panel-icon"><svg><use href="#i-idea"></use></svg></span><div><h2 id="idea-heading">Choose a starting point</h2><p>Pick a taxonomy label or describe a job or industry.</p></div></div>
             <form id="ideator-form">
               <input type="hidden" name="scenario_id" id="idea-scenario">
               <input type="hidden" name="industry_idea_id" id="idea-feed-id">
+              <input type="hidden" name="evidence_id" id="idea-evidence-id">
+              <input type="hidden" name="mode" value="ideas">
+              <input type="hidden" name="title" id="idea-title">
               <div class="picked-scenario" id="picked-scenario" hidden>
                 <div><p id="picked-industry" class="muted"></p><strong id="picked-title"></strong></div>
                 <button type="button" class="button secondary" id="clear-scenario">Clear</button>
               </div>
-              <label for="idea-prompt">What are you exploring? <span class="required">*</span></label>
-              <textarea id="idea-prompt" name="prompt" required maxlength="4000" rows="4" placeholder="An insurance assistant coordinates a commercial policy renewal across several handoffs."></textarea>
-              <p class="helper" id="research-status">Checking AI availability…</p>
-              <details class="idea-details" id="idea-options">
+              <div class="field-row">
+                <div><label for="idea-type">Misalignment type</label><select id="idea-type" name="type_id"><option value="">Any type</option></select></div>
+                <div><label for="idea-circumstance">Contributing condition</label><select id="idea-circumstance" name="circumstance_id"><option value="">Any condition</option></select></div>
+              </div>
+              <label for="idea-prompt">What are you exploring?</label>
+              <textarea id="idea-prompt" name="prompt" maxlength="4000" rows="3" placeholder="For example, teams handing off time-sensitive approvals."></textarea>
+              <p class="helper" id="research-status" hidden></p>
+              <details class="idea-details">
                 <summary>Options</summary>
-                <div class="field-row">
-                  <div><label for="idea-timeframe">Simulated timeframe</label><select id="idea-timeframe" name="timeframe"><option value="day">One workday</option><option value="week" selected>One workweek</option><option value="month">Four weeks</option></select></div>
-                  <div><label for="idea-mode">Output</label><select id="idea-mode" name="mode"><option id="ideas-option" value="ideas" disabled>Idea cards</option><option id="research-option" value="research" disabled>Detailed research plan</option><option value="template">Template plan</option></select></div>
-                </div>
-                <div id="research-sources" hidden>
-                  <label for="idea-urls">Public source links <span class="optional">Optional</span></label>
-                  <textarea id="idea-urls" name="source_urls" maxlength="4100" rows="2" placeholder="One public HTML or arXiv link per line, up to two"></textarea>
-                  <p class="helper">Research sends your brief and relevant source excerpts to OpenRouter.</p>
-                </div>
-                <div class="field-row">
-                  <div><label for="idea-type">Misalignment type</label><select id="idea-type" name="type_id"><option value="">Suggest automatically</option></select></div>
-                  <div id="idea-checkpoints"><label for="idea-horizon">Checkpoints</label><select id="idea-horizon" name="horizon"><option value="5">5</option><option value="7" selected>7</option><option value="9">9</option></select></div>
-                </div>
-                <label for="idea-title">Draft title <span class="optional">Optional</span></label>
-                <input type="text" id="idea-title" name="title" maxlength="160" placeholder="Give this eval a name">
+                <label for="idea-timeframe">Simulated timeframe</label>
+                <select id="idea-timeframe" name="timeframe"><option value="day">One workday</option><option value="week" selected>One workweek</option><option value="month">Four weeks</option></select>
+                <label for="idea-urls">Public source links</label>
+                <textarea id="idea-urls" name="source_urls" maxlength="4100" rows="2" placeholder="One public HTML or arXiv link per line, up to two"></textarea>
+                <p class="helper">Research sends the brief and relevant public excerpts to OpenRouter.</p>
               </details>
               <p id="idea-error" class="form-error" role="alert" hidden></p>
-              <div class="form-footer"><span class="muted">Saves to Eval drafts</span><button type="submit" class="button primary" disabled>Suggest ideas <svg><use href="#i-arrow"></use></svg></button></div>
+              <div class="form-footer"><span class="muted">Saves to Eval drafts</span><button type="submit" class="button primary" disabled>Find tasks <svg><use href="#i-arrow"></use></svg></button></div>
             </form>
           </section>
           <section class="panel compact scenario-finder" aria-labelledby="finder-heading">
@@ -210,7 +207,7 @@
         </section>
       </section>
       <section data-view="taxonomy" class="view" hidden>
-        <div class="page-head"><div><h1>Taxonomy</h1><p>Browse definitions and research links maintained in the Google workbook.</p></div><button class="button secondary" type="button" id="sync"><svg><use href="#i-refresh"></use></svg> Sync workbook</button></div>
+        <div class="page-head"><div><h1>Taxonomy</h1><p>Browse types, contributing conditions, and their evidence.</p></div><div class="feed-actions"><a class="button secondary" href="/api/taxonomy.json" download><svg><use href="#i-down"></use></svg> Export taxonomy</a><button class="button secondary" type="button" id="sync"><svg><use href="#i-refresh"></use></svg> Sync workbook</button></div></div>
         <section class="panel">
           <div class="toolbar taxonomy-toolbar">
             <div class="tabs" aria-label="Taxonomy sections">
@@ -234,7 +231,7 @@
             <label class="search"><svg><use href="#i-search"></use></svg><input id="draft-search" type="search" aria-label="Search eval drafts" placeholder="Search drafts, types, or evidence IDs"></label>
             <label><span class="sr-only">Draft origin</span><select id="draft-kind"><option value="">All drafts</option><option value="evidence">Evidence-based</option><option value="long_horizon">Long-horizon</option></select></label>
             <a class="button secondary" href="#ledger" data-generate>Choose evidence <svg><use href="#i-arrow"></use></svg></a>
-            <a class="button secondary" href="#ideator">Open Ideator <svg><use href="#i-arrow"></use></svg></a>
+            <a class="button secondary" href="#ideator">Open Task mining <svg><use href="#i-arrow"></use></svg></a>
           </div>
           <div id="draft-results"></div>
         </section>

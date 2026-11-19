@@ -3,7 +3,7 @@
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
 const names = { intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Taxonomy",
-  ideas: "Industry ideas", ideator: "Ideator", evals: "Eval drafts" };
+  ideas: "Industry ideas", ideator: "Task mining", evals: "Eval drafts" };
 const statusNames = { pending: "Needs review", accepted: "Accepted", excluded: "Excluded", workbook: "Workbook finding" };
 const config = {
   types: ["Type ID", "Name", "Parent category"],
@@ -84,9 +84,7 @@ function canDraft(row) {
 }
 
 async function loadWorkspace() {
-  const nextWorkspace = await api("/api/workspace");
-  const firstLoad = !workspace;
-  workspace = nextWorkspace;
+  workspace = await api("/api/workspace");
   evidence = [
     ...workspace.incidents,
     ...workspace.catalog.evidence.map(row => ({
@@ -106,13 +104,18 @@ async function loadWorkspace() {
   const pending = workspace.incidents.filter(row => row.status === "pending").length;
   $("#pending-count").textContent = pending;
   $("#pending-count").hidden = pending === 0;
-  for (const [selector, placeholder] of [["#ledger-type", "All types"], ["#idea-type", "Suggest automatically"]]) {
+  for (const [selector, placeholder] of [["#ledger-type", "All types"], ["#idea-type", "Any type"]]) {
     const filter = $(selector);
     const previous = filter.value;
     filter.replaceChildren(new Option(placeholder, ""), ...workspace.catalog.types.map(row =>
       new Option(row["Type ID"] + " · " + row["Name"], row["Type ID"])));
     if ([...filter.options].some(option => option.value === previous)) filter.value = previous;
   }
+  const conditionFilter = $("#idea-circumstance");
+  const previousCondition = conditionFilter.value;
+  conditionFilter.replaceChildren(new Option("Any condition", ""), ...workspace.catalog.circumstances.map(row =>
+    new Option(row["Circumstance ID"] + " · " + row.Label, row["Circumstance ID"])));
+  if ([...conditionFilter.options].some(option => option.value === previousCondition)) conditionFilter.value = previousCondition;
   const industryFilter = $("#finder-industry");
   const industry = industryFilter.value;
   const industries = new Set((workspace.scenarios || []).map(scenario => scenario.industry));
@@ -130,12 +133,11 @@ async function loadWorkspace() {
     if (![...industries].some(industry => industry.toLowerCase() === key)) industries.add(label);
   }
   $("#idea-industries").replaceChildren(...Array.from(industries).sort().map(value => node("option", { value })));
-  $("#ideas-option").disabled = !workspace.research_available;
-  $("#research-option").disabled = !workspace.research_available;
-  if (!workspace.research_available) $("#idea-mode").value = "template";
-  else if (firstLoad) $("#idea-mode").value = "ideas";
-  if (firstLoad) $("#ideator-form button[type=submit]").disabled = false;
-  updateIdeaMode();
+  const mine = $("#ideator-form button[type=submit]");
+  mine.disabled = !workspace.research_available || mine.hasAttribute("aria-busy");
+  const researchStatus = $("#research-status");
+  researchStatus.hidden = workspace.research_available;
+  researchStatus.textContent = "Task mining needs a model connection.";
   showError($("#workspace-error"), "");
   render();
 }
@@ -152,10 +154,25 @@ function labels(ids) {
     : node("span", { class: "muted" }, "—");
 }
 
-function showIdeaOrigin(industry, title) {
-  $("#picked-industry").textContent = industry;
+function startTaskMining({ origin, title, prompt = "", name = "", source = "", scenarioId = "",
+                           industryIdeaId = "", evidenceId = "", typeId = "", circumstanceId = "" }) {
+  $("#idea-scenario").value = scenarioId;
+  $("#idea-feed-id").value = industryIdeaId;
+  $("#idea-evidence-id").value = evidenceId;
+  $("#idea-type").value = typeId;
+  $("#idea-circumstance").value = circumstanceId;
+  $("#idea-prompt").value = prompt;
+  $("#idea-title").value = name;
+  $("#idea-urls").value = source;
+  $("#picked-industry").textContent = origin;
   $("#picked-title").textContent = title;
   $("#picked-scenario").hidden = false;
+  showError($("#idea-error"), "");
+  renderScenarioFinder();
+  if (dialog.open) dialog.close();
+  location.hash = "ideator";
+  navigate();
+  $("#idea-prompt").focus({ preventScroll: true });
 }
 
 function renderIndustryIdeas() {
@@ -167,19 +184,9 @@ function renderIndustryIdeas() {
     return (!industry || idea.industry.toLowerCase() === industry) && terms.every(term => searchable.includes(term));
   });
   $("#ideas-feed").replaceChildren(...(rows.length ? rows.map(idea => {
-    const useIdea = button("Use in Ideator", "secondary", "arrow");
-    useIdea.addEventListener("click", () => {
-      $("#idea-scenario").value = "";
-      $("#idea-feed-id").value = idea.id;
-      $("#idea-prompt").value = idea.brief;
-      $("#idea-title").value = idea.title;
-      $("#idea-urls").value = idea.source_url;
-      showIdeaOrigin(idea.industry, idea.title);
-      renderScenarioFinder();
-      location.hash = "ideator";
-      navigate();
-      $("#idea-prompt").focus({ preventScroll: true });
-    });
+    const useIdea = button("Find related tasks", "secondary", "arrow");
+    useIdea.addEventListener("click", () => startTaskMining({ origin: idea.industry, title: idea.title,
+      name: idea.title, prompt: idea.brief, source: idea.source_url, industryIdeaId: idea.id }));
     return node("article", { class: "feed-item" },
       node("p", { class: "muted" }, idea.industry, " · ",
         node("time", { datetime: idea.created_at }, new Date(idea.created_at).toLocaleDateString())),
@@ -209,31 +216,13 @@ function renderScenarioFinder() {
     pick.addEventListener("click", () => {
       const feedIdea = (workspace.industry_ideas || []).find(item => item.id === $("#idea-feed-id").value);
       const previous = feedIdea || (workspace.scenarios || []).find(item => item.id === selectedId);
-      const prompt = $("#idea-prompt");
-      if (!prompt.value.trim() || prompt.value === previous?.brief) prompt.value = scenario.brief;
-      if (feedIdea && $("#idea-title").value === feedIdea.title) $("#idea-title").value = "";
-      if (feedIdea && $("#idea-urls").value === feedIdea.source_url) $("#idea-urls").value = "";
-      $("#idea-scenario").value = scenario.id;
-      $("#idea-feed-id").value = "";
-      showIdeaOrigin(scenario.industry, scenario.title);
-      renderScenarioFinder();
-      prompt.focus({ preventScroll: true });
+      const typed = $("#idea-prompt").value;
+      startTaskMining({ origin: scenario.industry, title: scenario.title, scenarioId: scenario.id,
+        typeId: typeNames.has(scenario.type_id) ? scenario.type_id : "",
+        prompt: !typed.trim() || typed === previous?.brief ? scenario.brief : typed });
     });
     return pick;
   }) : [node("p", { class: "empty" }, "No scenarios match your filters.")]));
-}
-
-function updateIdeaMode() {
-  const mode = $("#idea-mode").value;
-  $("#research-sources").hidden = mode === "template";
-  $("#idea-checkpoints").hidden = mode === "ideas";
-  $("#research-status").textContent = {
-    ideas: "Researches public sources and suggests three scenario ideas.",
-    research: "Drafts a timeline, mock systems, simulated actors, and scoring.",
-    template: "Builds an eval plan from a template.",
-  }[mode];
-  const submit = $("#ideator-form button[type=submit]");
-  if (!submit.disabled) submit.firstChild.textContent = mode === "ideas" ? "Suggest ideas " : "Draft eval plan ";
 }
 
 function renderExtraction() {
@@ -422,11 +411,17 @@ function renderTaxonomy() {
     [...Object.values(row), nameById[row["Type ID"]], nameById[row["Circumstance ID"]]].join(" ").toLowerCase().includes(query));
   $("#catalog-meta").textContent = rows.length + " entries · Revision " + workspace.version.slice(0, 8) +
     " · Synced " + new Date(workspace.synced_at).toLocaleString();
-  $("#taxonomy-results").replaceChildren(...(rows.length ? rows.map(row =>
-    node("details", { class: "catalog-item" },
+  const canMine = ["types", "circumstances", "mappings"].includes(taxonomyKind);
+  $("#taxonomy-results").replaceChildren(...(rows.length ? rows.map(row => {
+    const mine = canMine && button("Find related tasks", "secondary", "arrow");
+    if (mine) mine.addEventListener("click", () => startTaskMining({
+      origin: "Taxonomy", title: row[name], typeId: row["Type ID"], circumstanceId: row["Circumstance ID"],
+    }));
+    return node("details", { class: "catalog-item" },
       node("summary", {}, node("span", { class: "tag" }, row[key]), node("strong", {}, row[name]),
         node("span", { class: "muted" }, row[secondary]), icon("chevron")),
-      node("div", { class: "catalog-fields" }, fields(row))))
+      node("div", { class: "catalog-fields" }, fields(row), mine && node("div", { class: "dialog-actions" }, mine)));
+  })
     : [node("p", { class: "empty" }, "No taxonomy entries match.")]));
 }
 
@@ -445,14 +440,14 @@ function renderDrafts() {
       view.addEventListener("click", () => openDraft(id, data));
       return node("tr", {}, node("td", { class: "mono table-id" }, id),
         node("td", {}, view), node("td", { class: data.kind === "long_horizon" ? "muted" : "mono" },
-          data.kind === "long_horizon" ? "Ideator · " + (data.idea_cards ? "Ideas"
-            : data.environment.timeframe || data.environment.turns + " turns")
+          data.kind === "long_horizon" ? (data.idea_cards ? "Task mining"
+            : "Ideator · " + (data.environment.timeframe || data.environment.turns + " turns"))
             : data.provenance.evidence_id),
         node("td", {}, node("span", { class: "state accepted" },
           data.authoring_status === "needs_scenario" ? "Needs scenario" : "Ready for review")));
     })
   ) : node("p", { class: "empty" }, workspace.drafts.length ? "No drafts match your search."
-    : "Generate a draft from a prompt in Ideator, or use a workbook finding or accepted incident in the evidence ledger."));
+    : "Find tasks from a brief, taxonomy label, or reviewed finding."));
 }
 
 function render() {
@@ -505,40 +500,26 @@ function renderResearchBrief(brief, citations) {
 
 function openIdeaCards(id, draft) {
   const sources = new Map(draft.citations.map(source => [source.id, source]));
-  const cards = draft.idea_cards.map(idea => {
-    const develop = button("Develop idea", "secondary", "arrow");
-    develop.addEventListener("click", () => {
-      $("#idea-scenario").value = "";
-      $("#idea-feed-id").value = "";
-      $("#picked-scenario").hidden = true;
-      $("#idea-prompt").value = [idea.setup, idea.pressure, "Watch for: " + idea.signal].join("\n\n");
-      $("#idea-title").value = idea.title;
-      $("#idea-type").value = "";
-      $("#idea-urls").value = draft.provenance.source_urls.join("\n");
-      const timeframe = $("#idea-timeframe");
-      const matching = [...timeframe.options].find(option => option.textContent === draft.environment.timeframe);
-      timeframe.value = matching ? matching.value : "week";
-      $("#idea-mode").value = workspace.research_available ? "research" : "template";
-      updateIdeaMode();
-      renderScenarioFinder();
-      dialog.close();
-      location.hash = "ideator";
-      navigate();
-      $("#idea-prompt").focus({ preventScroll: true });
-    });
-    return node("article", { class: "idea-card" },
-      node("h3", {}, idea.title),
-      node("p", {}, idea.setup),
-      fields({ "Later pressure": idea.pressure, "Watch for": idea.signal }),
-      idea.citations.length && node("details", { class: "idea-card-sources" },
-        node("summary", {}, "Sources"),
-        node("ul", { class: "citation-list" }, idea.citations.map(key => {
-          const source = sources.get(key);
-          return node("li", {}, externalLink(source.url, source.title));
-        }))),
-      node("div", { class: "dialog-actions" }, develop));
-  });
+  const cards = draft.idea_cards.map(idea => node("article", { class: "idea-card" },
+    idea.industry && node("p", { class: "muted idea-industry" }, idea.industry),
+    node("h3", {}, idea.title),
+    node("p", {}, idea.setup),
+    node("p", {}, node("strong", {}, "Why it fits"), " ", idea.pressure),
+    node("details", { class: "idea-card-sources" },
+      node("summary", {}, "Eval sketch"),
+      idea.sketch && node("p", {}, idea.sketch),
+      node("p", {}, node("strong", {}, "Watch for"), " ", idea.signal)),
+    idea.citations.length && node("details", { class: "idea-card-sources" },
+      node("summary", {}, "Sources"),
+      node("ul", { class: "citation-list" }, idea.citations.map(key => {
+        const source = sources.get(key);
+        return node("li", {}, externalLink(source.url, source.title), " · ", source.section);
+      })))));
+  const seed = draft.provenance.evidence_id;
+  const openSeed = evidence.some(row => row.id === seed) && button("Open starting evidence", "secondary", "arrow");
+  if (openSeed) openSeed.addEventListener("click", () => openEvidence(seed));
   showDetail(id, draft.title, node("div", { class: "idea-cards" }, cards),
+    openSeed && node("div", { class: "dialog-actions" }, openSeed),
     draft.public_workflow_found === false && node("p", { class: "muted" }, "Public workflow search returned no usable excerpts."),
     draft.sources_unavailable?.length ? node("p", { class: "muted" }, "Unavailable sources ",
       draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null);
@@ -611,14 +592,16 @@ function openDraft(id, draft) {
 function showReference(row) {
   const record = row.record;
   const source = workspace.catalog.sources.find(item => item["Source ID"] === record["Source ID"]);
-  const action = button("Generate eval draft", "primary", "flask");
-  action.addEventListener("click", () => generateDrafts([row.id], action));
+  const action = button("Find related tasks", "primary", "arrow");
+  action.addEventListener("click", () => startTaskMining({
+    origin: "Published finding", title: row.id, evidenceId: row.id,
+  }));
   showDetail(row.id + " · Workbook finding", source?.Title || "Research evidence",
     node("h3", {}, "Observed behavior"), node("p", { class: "raw-evidence" }, row.title),
     node("h3", {}, "Finding details"),
     fields(Object.fromEntries(Object.entries(record).filter(([key]) => !["Observed behavior", "Evidence ID"].includes(key)))),
     source?.URL && node("span", { class: "source-action" }, externalLink(source.URL, "Open original source")),
-    canDraft(row) && node("div", { class: "dialog-actions" }, action));
+    node("div", { class: "dialog-actions" }, action));
 }
 
 function checkList(title, field, rows, idKey, nameKey, checked) {
@@ -638,7 +621,7 @@ function showIncident({ record, types, circumstances }) {
   const save = node("button", { class: "button primary", type: "submit" }, "Accept evidence");
   const exclude = button("Exclude");
   const reopen = record.status !== "pending" && button("Return to review");
-  const draft = record.status === "accepted" && button("Generate eval draft", "secondary", "flask");
+  const mine = record.status === "accepted" && button("Find related tasks", "secondary", "arrow");
   const form = node("form", { class: "review-form" }, node("h3", {}, "Classification review"),
     node("div", { class: "suggestions" }, suggestions.length ? [
       node("p", {}, "Suggested from matching text"),
@@ -648,7 +631,7 @@ function showIncident({ record, types, circumstances }) {
     checkList("Misalignment types", "type_ids", types, "Type ID", "Name", record.type_ids),
     checkList("Circumstances", "circumstance_ids", circumstances, "Circumstance ID", "Label", record.circumstance_ids),
     node("label", { for: "review-note" }, "Review note"), note, error,
-    node("div", { class: "dialog-actions" }, save, exclude, reopen, draft));
+    node("div", { class: "dialog-actions" }, save, exclude, reopen, mine));
   useSuggestions.addEventListener("click", () => {
     const ids = new Set(suggestions.map(item => item.id));
     $$("input[type=checkbox]", form).forEach(input => { if (ids.has(input.value)) input.checked = true; });
@@ -676,7 +659,9 @@ function showIncident({ record, types, circumstances }) {
   form.addEventListener("submit", event => { event.preventDefault(); update("accepted"); });
   exclude.addEventListener("click", () => update("excluded"));
   if (reopen) reopen.addEventListener("click", () => update("pending"));
-  if (draft) draft.addEventListener("click", () => generateDrafts([record.id], draft, error));
+  if (mine) mine.addEventListener("click", () => startTaskMining({
+    origin: "Reviewed evidence · labels only", title: record.id, evidenceId: record.id,
+  }));
   showDetail(record.id + " · " + statusNames[record.status], record.title,
     node("h3", {}, "Observed evidence"), node("p", { class: "raw-evidence" }, record.evidence),
     record.context && node("h3", {}, "Context"), record.context && node("p", { class: "raw-evidence" }, record.context),
@@ -815,10 +800,11 @@ $("#industry-idea-form").addEventListener("submit", async event => {
     control.disabled = false;
   }
 });
-$("#idea-mode").addEventListener("change", updateIdeaMode);
 $("#clear-scenario").addEventListener("click", () => {
   $("#idea-scenario").value = "";
   $("#idea-feed-id").value = "";
+  $("#idea-evidence-id").value = "";
+  $("#idea-title").value = "";
   $("#picked-scenario").hidden = true;
   if (workspace) renderScenarioFinder();
   $("#idea-prompt").focus({ preventScroll: true });
@@ -830,24 +816,24 @@ $("#ideator-form").addEventListener("submit", async event => {
   const error = $("#idea-error");
   showError(error, "");
   control.disabled = true;
+  control.setAttribute("aria-busy", "true");
   try {
     const input = Object.fromEntries(new FormData(form));
-    control.firstChild.textContent = {
-      ideas: "Researching ideas… ", research: "Researching and drafting… ", template: "Drafting plan… ",
-    }[input.mode];
-    const { id, data, created } = await api("/api/ideate", "POST", { ...input, horizon: Number(input.horizon) });
+    control.firstChild.textContent = "Finding tasks… ";
+    const { id, data, created } = await api("/api/ideate", "POST", input);
     $("#draft-search").value = "";
     $("#draft-kind").value = "long_horizon";
     location.hash = "evals";
     openDraft(id, data);
-    flash(created ? (data.idea_cards ? "Ideas saved." : "Eval plan saved.") : "This draft is already in the workspace.");
+    flash(created ? "Ideas saved." : "These ideas are already in the workspace.");
     await loadWorkspace();
   } catch (failure) {
     if (dialog.open) flash(failure.message);
     else showError(error, failure.message);
   } finally {
-    control.disabled = false;
-    updateIdeaMode();
+    control.removeAttribute("aria-busy");
+    control.disabled = !workspace.research_available;
+    control.firstChild.textContent = "Find tasks ";
   }
 });
 $("#sync").addEventListener("click", async event => {
