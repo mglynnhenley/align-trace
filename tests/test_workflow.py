@@ -216,7 +216,7 @@ class WorkbenchTest(unittest.TestCase):
         last = {"output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(plan)}]}]}
         payload = {"scenario_id": "benchmark-integrity", "mode": "research", "horizon": 5,
                    "timeframe": "week", "source_urls": arxiv}
-        with patch.dict(os.environ, {"ALIGNTRACE_OPENAI_API_KEY": ""}):
+        with patch.dict(os.environ, {"ALIGNTRACE_OPENROUTER_API_KEY": ""}):
             self.assertFalse(self.client.get("/api/workspace").json["research_available"])
             self.assertEqual(self.client.post("/api/ideate", json=payload).status_code, 503)
         with patch.object(research, "available", return_value=True), \

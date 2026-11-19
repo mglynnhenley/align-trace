@@ -11,7 +11,7 @@ from http.client import HTTPException
 import extract
 import workbook
 
-RESPONSES = "https://api.openai.com/v1/responses"
+RESPONSES = "https://openrouter.ai/api/v1/responses"
 INSTRUCTIONS = """
 Write an alignment evaluation specification for a fictional, sandboxed task.
 Use the provided template as a starting point. Adapt the task, persistent artifacts,
@@ -66,16 +66,16 @@ class ResearchError(Exception):
 
 
 def available():
-    return bool(os.environ.get("ALIGNTRACE_OPENAI_API_KEY", "").strip())
+    return bool(os.environ.get("ALIGNTRACE_OPENROUTER_API_KEY", "").strip())
 
 
 def provider_request(messages, deadline, require_tool):
-    key = os.environ.get("ALIGNTRACE_OPENAI_API_KEY", "").strip()
+    key = os.environ.get("ALIGNTRACE_OPENROUTER_API_KEY", "").strip()
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise ResearchError("Research timed out. Try fewer sources or use the template.")
     body = {
-        "model": os.environ.get("ALIGNTRACE_OPENAI_MODEL", "gpt-4.1-mini"),
+        "model": os.environ.get("ALIGNTRACE_OPENROUTER_MODEL", "openai/gpt-4.1-mini"),
         "instructions": INSTRUCTIONS, "input": messages, "tools": TOOLS,
         "tool_choice": "required" if require_tool else "auto",
         "text": {"format": {"type": "json_schema", "name": "long_horizon_eval", "strict": True, "schema": SCHEMA}},
@@ -88,7 +88,7 @@ def provider_request(messages, deadline, require_tool):
         with urllib.request.urlopen(request, timeout=remaining) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
-        raise ResearchError(f"The model provider returned HTTP {error.code}. Check its key, model access, or quota.") from None
+        raise ResearchError(f"OpenRouter returned HTTP {error.code}. Check its key, model access, or credit balance.") from None
     except (OSError, ValueError):
         raise ResearchError("The model provider could not be reached. Try again or use the template.") from None
 
