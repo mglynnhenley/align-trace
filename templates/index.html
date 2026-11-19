@@ -53,7 +53,7 @@
     </header>
     <main id="main" tabindex="-1">
       <div class="load-error" id="workspace-error" hidden role="alert"></div>
-      <section id="intake" class="view">
+      <section data-view="intake" class="view">
         <div class="page-head">
           <div><h1>Evidence intake</h1><p>Submit an incident or extract findings from an article for review.</p></div>
           <span class="workspace-status"><i></i><span id="connection-status">Connecting to workbook</span></span>
@@ -120,7 +120,7 @@
           <div id="recent-evidence"><p class="empty">Loading evidence…</p></div>
         </section>
       </section>
-      <section id="ideator" class="view" hidden>
+      <section data-view="ideator" class="view" hidden>
         <div class="page-head"><div><h1>Ideator</h1><p>Turn a premise into a long-horizon alignment eval with observable decisions across turns.</p></div><a class="button secondary" href="#evals">See eval drafts <svg><use href="#i-arrow"></use></svg></a></div>
         <div class="intake-grid">
           <section class="panel" aria-labelledby="idea-heading">
@@ -148,7 +148,7 @@
           </section>
         </div>
       </section>
-      <section id="ledger" class="view" hidden>
+      <section data-view="ledger" class="view" hidden>
         <div class="page-head"><div><h1>Evidence ledger</h1><p>Review submissions and browse the research findings behind the taxonomy.</p></div><a class="button secondary" href="/api/incidents.csv" download><svg><use href="#i-down"></use></svg> Export accepted CSV</a></div>
         <section class="panel">
           <div class="toolbar">
@@ -160,7 +160,7 @@
           <div id="ledger-results"></div>
         </section>
       </section>
-      <section id="taxonomy" class="view" hidden>
+      <section data-view="taxonomy" class="view" hidden>
         <div class="page-head"><div><h1>Taxonomy</h1><p>Browse definitions and research links maintained in the Google workbook.</p></div><button class="button secondary" type="button" id="sync"><svg><use href="#i-refresh"></use></svg> Sync workbook</button></div>
         <section class="panel">
           <div class="toolbar taxonomy-toolbar">
@@ -178,7 +178,7 @@
           <div id="taxonomy-results"></div>
         </section>
       </section>
-      <section id="evals" class="view" hidden>
+      <section data-view="evals" class="view" hidden>
         <div class="page-head"><div><h1>Eval drafts</h1><p>Review and export evidence-linked scenarios for your eval pipeline.</p></div><a class="button secondary" id="export-drafts" href="/api/drafts.jsonl" download><svg><use href="#i-down"></use></svg> Export JSONL</a></div>
         <section class="panel">
           <div class="toolbar">

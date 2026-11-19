@@ -506,7 +506,7 @@ function navigate() {
   const key = location.hash.slice(1);
   if (key === "main") return;
   const view = Object.hasOwn(names, key) ? key : "intake";
-  for (const section of $$(".view")) section.hidden = section.id !== view;
+  for (const section of $$("[data-view]")) section.hidden = section.dataset.view !== view;
   for (const link of $$("[data-nav]")) {
     if (link.dataset.nav === view) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
