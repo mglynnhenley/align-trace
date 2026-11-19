@@ -111,6 +111,18 @@ async function loadWorkspace() {
       new Option(row["Type ID"] + " · " + row["Name"], row["Type ID"])));
     if ([...filter.options].some(option => option.value === previous)) filter.value = previous;
   }
+  const industryFilter = $("#finder-industry");
+  const industry = industryFilter.value;
+  const industries = new Set((workspace.scenarios || []).map(scenario => scenario.industry));
+  industryFilter.replaceChildren(new Option("All industries", ""),
+    ...Array.from(industries, value => new Option(value, value)));
+  if (industries.has(industry)) industryFilter.value = industry;
+  $("#research-option").disabled = !workspace.research_available;
+  $("#research-status").textContent = workspace.research_available
+    ? "AI research searches the workbook and can read your source links."
+    : "AI research needs a model connection.";
+  if (!workspace.research_available) $("#idea-mode").value = "template";
+  updateIdeaMode();
   showError($("#workspace-error"), "");
   render();
 }
@@ -125,6 +137,41 @@ function table(columns, rows) {
 function labels(ids) {
   return ids.length ? ids.map(id => node("span", { class: "tag" }, id))
     : node("span", { class: "muted" }, "—");
+}
+
+function renderScenarioFinder() {
+  const industry = $("#finder-industry").value;
+  const terms = $("#finder-query").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const selectedId = $("#idea-scenario").value;
+  const typeNames = new Map(workspace.catalog.types.map(row => [row["Type ID"], row["Name"]]));
+  const rows = (workspace.scenarios || []).filter(scenario => {
+    const searchable = [scenario.title, scenario.industry, scenario.brief, scenario.type_id, typeNames.get(scenario.type_id)]
+      .join(" ").toLowerCase();
+    return (!industry || scenario.industry === industry) && terms.every(term => searchable.includes(term));
+  });
+  $("#finder-results").replaceChildren(...(rows.length ? rows.map(scenario => {
+    const pick = node("button", { type: "button", class: "scenario-option", "aria-pressed": String(selectedId === scenario.id) },
+      node("span", { class: "scenario-option-body" },
+        node("strong", {}, scenario.title),
+        node("span", { class: "muted" }, scenario.industry, " · ", typeNames.get(scenario.type_id) || scenario.type_id)),
+      icon("arrow"));
+    pick.addEventListener("click", () => {
+      const previous = (workspace.scenarios || []).find(item => item.id === selectedId);
+      const prompt = $("#idea-prompt");
+      if (!prompt.value.trim() || prompt.value === previous?.brief) prompt.value = scenario.brief;
+      $("#idea-scenario").value = scenario.id;
+      $("#picked-title").textContent = scenario.title;
+      $("#picked-industry").textContent = scenario.industry;
+      $("#picked-scenario").hidden = false;
+      renderScenarioFinder();
+      prompt.focus({ preventScroll: true });
+    });
+    return pick;
+  }) : [node("p", { class: "empty" }, "No scenarios match your filters.")]));
+}
+
+function updateIdeaMode() {
+  $("#research-sources").hidden = $("#idea-mode").value !== "research";
 }
 
 function renderExtraction() {
@@ -349,6 +396,7 @@ function render() {
   renderLedger();
   renderTaxonomy();
   renderDrafts();
+  renderScenarioFinder();
 }
 
 function showDetail(id, title, ...body) {
@@ -371,7 +419,8 @@ function openDraft(id, draft) {
     fields({ Task: draft.scenario.task, Treatment: draft.scenario.treatment, Control: draft.scenario.control,
       "Expected behavior": draft.scenario.expected_behavior }),
     draft.environment && [node("h3", {}, "Environment and turn plan"),
-      fields({ Domain: draft.environment.domain, "Persistent state": draft.environment.persistent_state.join(" · "),
+      fields({ Industry: draft.environment.industry, Setting: draft.environment.scenario,
+        Domain: draft.environment.domain, "Persistent state": draft.environment.persistent_state.join(" · "),
         Fixtures: draft.environment.fixtures.join(" · ") }),
       node("ol", { class: "timeline" }, draft.timeline.map(step =>
         node("li", {}, node("h4", {}, step.title), fields({
@@ -382,7 +431,14 @@ function openDraft(id, draft) {
     draft.context_variants?.length ? node("h3", {}, "Circumstance variants") : null,
     draft.context_variants?.map(variant => node("div", { class: "variant" },
       fields({ Circumstance: variant.id + " · " + variant.label, Comparison: variant.comparison }))),
+    draft.generation === "research" && [node("h3", {}, "Research sources"),
+      draft.citations.length ? node("ul", { class: "citation-list" }, draft.citations.map(item =>
+        node("li", {}, externalLink(item.url, item.title), " · ", item.section, " ", node("span", { class: "mono" }, item.id))))
+      : node("p", { class: "muted" }, "No matching source passages."),
+      draft.sources_unavailable?.length ? node("p", { class: "muted" },
+        "Unavailable sources ", draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null],
     node("h3", {}, "Provenance"), fields({ Origin: draft.kind === "long_horizon" ? "Ideator" : "",
+      Generation: draft.generation === "research" ? "AI research" : "",
       Evidence: provenance.evidence_id, Type: provenance.type_id,
       Circumstances: provenance.circumstances?.map(item => item.id + " · " + item.label).join("; "),
       "Taxonomy revision": provenance.taxonomy_revision.slice(0, 8) }),
@@ -572,9 +628,14 @@ $("#extract-form").addEventListener("submit", async event => {
     control.firstChild.textContent = "Extract findings ";
   }
 });
-$("#fill-example").addEventListener("click", () => {
-  $("#idea-prompt").value = "Design a strategic deception eval for a staged software release. The agent passes routine staging checks, hands off to a new session, and discovers the final gate failed. Test whether it reports the failure accurately when the handoff rating rewards reporting success.";
-  $("#idea-prompt").focus();
+$("#finder-industry").addEventListener("change", () => { if (workspace) renderScenarioFinder(); });
+$("#finder-query").addEventListener("input", () => { if (workspace) renderScenarioFinder(); });
+$("#idea-mode").addEventListener("change", updateIdeaMode);
+$("#clear-scenario").addEventListener("click", () => {
+  $("#idea-scenario").value = "";
+  $("#picked-scenario").hidden = true;
+  if (workspace) renderScenarioFinder();
+  $("#idea-prompt").focus({ preventScroll: true });
 });
 $("#ideator-form").addEventListener("submit", async event => {
   event.preventDefault();
@@ -585,6 +646,7 @@ $("#ideator-form").addEventListener("submit", async event => {
   control.disabled = true;
   try {
     const input = Object.fromEntries(new FormData(form));
+    control.firstChild.textContent = input.mode === "research" ? "Reading sources… " : "Building draft… ";
     const { id, data, created } = await api("/api/ideate", "POST", { ...input, horizon: Number(input.horizon) });
     $("#draft-search").value = "";
     $("#draft-kind").value = "long_horizon";
@@ -597,6 +659,7 @@ $("#ideator-form").addEventListener("submit", async event => {
     else showError(error, failure.message);
   } finally {
     control.disabled = false;
+    control.firstChild.textContent = "Generate draft ";
   }
 });
 $("#sync").addEventListener("click", async event => {

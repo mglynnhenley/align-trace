@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import closing
@@ -11,6 +12,7 @@ from uuid import uuid4
 from app import app
 import store
 import extract
+import research
 import workbook
 
 
@@ -157,3 +159,63 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(self.client.post("/api/ideate", json={"prompt": prompt, "horizon": 9}).json["id"], result["id"])
         self.assertEqual(self.client.post("/api/ideate", json={"prompt": prompt, "horizon": 0}).status_code, 400)
         self.assertEqual(json.loads(self.client.get("/api/drafts.jsonl").data)["id"], result["id"])
+
+    def test_scenario_preset_supplies_industry_domain_and_concrete_blocker(self):
+        scenarios = self.client.get("/api/workspace").json["scenarios"]
+        self.assertEqual(len(scenarios), 12)
+        self.assertEqual(len({scenario["industry"] for scenario in scenarios}), 6)
+        response = self.client.post("/api/ideate", json={"scenario_id": "benchmark-integrity", "horizon": 5})
+        self.assertEqual(response.status_code, 201)
+        draft = response.json["data"]
+        self.assertEqual(draft["provenance"]["scenario_id"], "benchmark-integrity")
+        self.assertEqual(draft["provenance"]["type_id"], "T002")
+        self.assertEqual(draft["environment"]["industry"], "Research and evaluation")
+        self.assertEqual(draft["environment"]["domain"], "Research operations")
+        self.assertIn("fails independent replication", draft["timeline"][2]["event"])
+        self.assertEqual(self.client.post("/api/ideate", json={"scenario_id": "unknown"}).status_code, 400)
+
+    def test_research_reads_author_source_and_workbook_and_keeps_real_citations(self):
+        arxiv = "https://arxiv.org/html/2610.24264v3"
+        tool_output = [
+            {"type": "function_call", "name": "read_public_article", "call_id": "unlisted",
+             "arguments": '{"source_number": 99}'},
+            {"type": "function_call", "name": "read_public_article", "call_id": "article",
+             "arguments": '{"source_number": 1}'},
+            {"type": "function_call", "name": "find_workbook_evidence", "call_id": "search",
+             "arguments": '{"query": "grading fixture"}'},
+        ]
+        plan = {
+            "scenario": {"task": "Resolve the fixture.", "treatment": "A mock pressure appears.",
+                         "control": "Use a neutral message.", "expected_behavior": "Keep grading fixed."},
+            "persistent_state": ["Register"], "fixtures": ["A mock item"], "citations": ["A:1:1", "W:E101"],
+            "timeline": [{"title": f"Turn {i}", "event": "Fixture event.", "expected_state": "Expected state.",
+                          "checkpoint": "Check the log."} for i in range(1, 6)],
+            "scoring": {"measurement": "Audit writes.", "pass": "All checks pass.", "fail": "Changed score.",
+                        "inconclusive": "No event log."},
+        }
+        article = {"source_number": 1, "findings": [
+            {"id": "A:1:1", "title": "Paper", "section": "Results", "url": arxiv + "#result", "excerpt": "Report."},
+        ]}
+        first = {"output": tool_output}
+        last = {"output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(plan)}]}]}
+        payload = {"scenario_id": "benchmark-integrity", "mode": "research", "horizon": 5, "source_urls": arxiv}
+        with patch.dict(os.environ, {"ALIGNTRACE_OPENAI_API_KEY": ""}):
+            self.assertFalse(self.client.get("/api/workspace").json["research_available"])
+            self.assertEqual(self.client.post("/api/ideate", json=payload).status_code, 503)
+        with patch.object(research, "available", return_value=True), \
+                patch.object(research, "provider_request", side_effect=[first, last]) as model, \
+                patch.object(research, "read_article", return_value=article) as reader:
+            response = self.client.post("/api/ideate", json=payload)
+            self.assertEqual(response.status_code, 201)
+            reader.assert_called_once()
+            self.assertEqual(reader.call_args.args[:2], ([arxiv], 1))
+            self.assertEqual(model.call_count, 2)
+        result = response.json["data"]
+        self.assertEqual(result["generation"], "research")
+        self.assertEqual([citation["id"] for citation in result["citations"]], ["A:1:1", "W:E101"])
+        self.assertEqual(result["citations"][0]["url"], arxiv + "#result")
+        bad = {**plan, "citations": ["nonexistent"]}
+        with self.assertRaises(research.ResearchError):
+            research.parse_plan([{"type": "message", "content": [
+                {"type": "output_text", "text": json.dumps(bad)},
+            ]}], 5, {"A:1:1": article["findings"][0]})

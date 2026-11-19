@@ -209,9 +209,22 @@ dialog::backdrop { background: var(--backdrop); }
 .passage-meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-muted); font-size: 13px; }
 .passage-meta a { color: var(--accent); text-decoration: underline; }
 #ideator-form .field-row { margin: 12px 0; }
-.idea-list { margin: 0; padding: 12px 16px; list-style: none; }
-.idea-list li { padding: 8px 0; }
-.idea-list p { color: var(--text-muted); font-size: 13px; }
+.finder-controls { display: grid; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.finder-controls .search { width: 100%; }
+.finder-results { max-height: 480px; overflow: auto; scrollbar-gutter: stable; }
+.scenario-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 11px 16px; border: 0; border-bottom: 1px solid var(--border); text-align: left; color: var(--text); background: var(--surface); }
+.scenario-option:last-child { border-bottom: 0; }
+.scenario-option:hover, .scenario-option[aria-pressed="true"] { background: var(--surface-hover); }
+.scenario-option:focus-visible { outline-offset: -3px; }
+.scenario-option-body strong, .scenario-option-body span { display: block; }
+.scenario-option-body span { font-size: 12px; margin-top: 3px; }
+.scenario-option svg { color: var(--accent); width: 15px; height: 15px; }
+.picked-scenario { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-hover); }
+.picked-scenario p { font-size: 12px; }
+.mode-field { margin-top: 12px; }
+#research-sources { margin-top: 12px; }
+.citation-list { margin: 6px 0 12px; padding-inline-start: 21px; overflow-wrap: anywhere; }
+.citation-list a { color: var(--accent); text-decoration: underline; }
 .timeline { margin: 12px 0; padding: 0 0 0 26px; }
 .timeline li { padding: 8px 0 10px 3px; border-top: 1px solid var(--border); }
 .timeline li::marker { color: var(--accent); font: 13px var(--mono); }
@@ -238,6 +251,8 @@ dialog::backdrop { background: var(--backdrop); }
   main { padding-top: 23px; }
   .page-head { align-items: start; flex-direction: column; gap: 10px; margin-bottom: 17px; }
   .table-scroll table { min-width: 550px; }
+  .scenario-finder { grid-row: 1; }
+  .finder-results { max-height: 245px; }
 }
 @media (max-width: 475px) {
   main, .topbar { padding-left: 12px; padding-right: 12px; }

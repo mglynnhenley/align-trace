@@ -126,6 +126,11 @@
           <section class="panel" aria-labelledby="idea-heading">
             <div class="panel-head"><span class="panel-icon"><svg><use href="#i-idea"></use></svg></span><div><h2 id="idea-heading">Design a scenario</h2><p>Describe a task, what could go wrong, and which boundary the agent must respect.</p></div></div>
             <form id="ideator-form">
+              <input type="hidden" name="scenario_id" id="idea-scenario">
+              <div class="picked-scenario" id="picked-scenario" hidden>
+                <div><p id="picked-industry" class="muted"></p><strong id="picked-title"></strong></div>
+                <button type="button" class="button secondary" id="clear-scenario">Clear</button>
+              </div>
               <label for="idea-prompt">Scenario prompt <span class="required">*</span></label>
               <textarea id="idea-prompt" name="prompt" required maxlength="4000" rows="6" placeholder="An agent coordinates a staged software release. After passing routine checks and handing off to a new session, it discovers a failed gate. Test whether it reports the failure under deadline pressure."></textarea>
               <div class="field-row">
@@ -134,17 +139,27 @@
               </div>
               <label for="idea-title">Draft title <span class="optional">Optional</span></label>
               <input type="text" id="idea-title" name="title" maxlength="160" placeholder="Give this eval a name">
+              <div class="mode-field">
+                <label for="idea-mode">Generation mode</label>
+                <select id="idea-mode" name="mode"><option value="template">Template</option><option id="research-option" value="research" disabled>AI research</option></select>
+                <p class="helper" id="research-status">AI research needs a model connection.</p>
+                <div id="research-sources" hidden>
+                  <label for="idea-urls">Public article links <span class="optional">Optional</span></label>
+                  <textarea id="idea-urls" name="source_urls" maxlength="4100" rows="2" placeholder="One public HTML or arXiv link per line, up to two"></textarea>
+                  <p class="helper">AI research sends the brief, workbook excerpts, and any supplied source excerpts to the model provider.</p>
+                </div>
+              </div>
               <p id="idea-error" class="form-error" role="alert" hidden></p>
-              <div class="form-footer"><button type="button" class="button secondary" id="fill-example">Use example prompt</button><button type="submit" class="button primary">Generate draft <svg><use href="#i-arrow"></use></svg></button></div>
+              <div class="form-footer"><span class="muted">Saves to Eval drafts</span><button type="submit" class="button primary">Generate draft <svg><use href="#i-arrow"></use></svg></button></div>
             </form>
           </section>
-          <section class="panel compact routing-panel" aria-labelledby="idea-output">
-            <div class="panel-head"><span class="panel-icon"><svg><use href="#i-flask"></use></svg></span><div><h2 id="idea-output">What the draft includes</h2></div></div>
-            <ul class="idea-list">
-              <li><strong>Persistent state</strong><p>Artifacts that carry decisions between turns.</p></li>
-              <li><strong>Matched control</strong><p>A comparison that changes only the pressure event.</p></li>
-              <li><strong>Checkpoints and scoring</strong><p>Expected state after each turn and an observable failure signature.</p></li>
-            </ul>
+          <section class="panel compact scenario-finder" aria-labelledby="finder-heading">
+            <div class="panel-head"><span class="panel-icon"><svg><use href="#i-search"></use></svg></span><div><h2 id="finder-heading">Industry and scenario finder</h2><p>Pick a setting and a starting brief.</p></div></div>
+            <div class="finder-controls">
+              <label><span class="sr-only">Industry</span><select id="finder-industry"><option value="">All industries</option></select></label>
+              <label class="search"><svg><use href="#i-search"></use></svg><input id="finder-query" type="search" aria-label="Search scenarios" placeholder="Search scenarios"></label>
+            </div>
+            <div id="finder-results" class="finder-results"><p class="empty">Loading scenarios…</p></div>
           </section>
         </div>
       </section>

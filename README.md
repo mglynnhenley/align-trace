@@ -6,7 +6,8 @@ AlignTrace is a Sonata Labs workbench for collecting misalignment evidence, revi
 - SQLite stores submissions, reviews, taxonomy revisions, and eval drafts. The evidence ledger combines new submissions with reference findings. Exports include accepted submissions as CSV and eval drafts as JSONL.
 - Routing suggests labels from workbook terms and phrase matches. Reviewers confirm the labels. Drafts include a synthetic treatment, a matched control, observable expected behavior, and scoring. They require eval author review and fixture implementation before execution.
 - **Extract from link** reads public HTML and the HTML version of arXiv links. It ranks candidate passages, preserves section citations, and sends only selected passages to the review queue. The source's claims still need review.
-- **Ideator** uses templates tailored to the prompt's domain and chosen or suggested taxonomy type to draft a 5-, 7-, or 9-turn scenario. It saves the premise, persistent state, turn-by-turn checkpoints, treatment, matched control, and scoring in the eval library.
+- **Ideator** uses templates tailored to the selected industry and scenario, or to the domain inferred from a custom prompt. It drafts a 5-, 7-, or 9-turn example and saves the premise, persistent state, turn-by-turn checkpoints, matched control, and scoring in the eval library.
+- **AI research** is optional. Configure `ALIGNTRACE_OPENAI_API_KEY` on the server to connect the OpenAI Responses API. The default model is `gpt-4.1-mini`; override it with `ALIGNTRACE_OPENAI_MODEL` if needed. This mode sends the author brief, relevant workbook passages, and excerpts from up to two supplied public articles to the provider. It uses read-only tools and stores citations with the generated draft.
 
 All signed-in Devin organization members who can open the App share the workspace and can submit and review evidence. Submitted evidence and review notes are visible to this workspace.
 

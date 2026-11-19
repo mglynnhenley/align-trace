@@ -16,6 +16,7 @@ from werkzeug.exceptions import HTTPException
 import evals
 import extract
 import ideator
+import research
 import routing
 import store
 import workbook
@@ -122,6 +123,7 @@ def workspace():
         ).fetchall()
         drafts = db().execute("SELECT id, evidence_id, data, created_at FROM drafts ORDER BY rowid DESC").fetchall()
     return jsonify(catalog=catalog, version=version, synced_at=synced,
+                   scenarios=ideator.scenario_library(), research_available=research.available(),
                    incidents=[store.decode(row, ("type_ids", "circumstance_ids")) for row in rows],
                    drafts=[store.decode(row, ("data",)) for row in drafts])
 
@@ -305,18 +307,40 @@ def save_draft(draft, evidence_id, version):
 @app.post("/api/ideate")
 def ideate():
     data = payload()
-    prompt = text_field(data, "prompt", 4_000, required=True)
+    scenario_id = text_field(data, "scenario_id", 64)
+    preset = ideator.SCENARIOS.get(scenario_id)
+    if scenario_id and not preset:
+        abort(400, description="Choose a scenario from the finder.")
+    prompt = text_field(data, "prompt", 4_000, required=not preset) or preset.brief
     title = text_field(data, "title", 160)
     type_id = text_field(data, "type_id", 32)
     horizon = data.get("horizon", 7)
     if type(horizon) is not int or horizon not in {5, 7, 9}:
         abort(400, description="Choose a 5-, 7-, or 9-turn scenario.")
+    mode = data.get("mode", "template")
+    if mode not in ("template", "research"):
+        abort(400, description="Choose a draft mode.")
+    catalog, version, _ = store.current(db())
+    if type_id and type_id not in {row["Type ID"] for row in catalog["types"]}:
+        abort(400, description="Choose a valid misalignment type.")
+    draft = ideator.design(catalog, version, prompt, title, type_id, horizon, scenario_id)
+    if mode == "research":
+        if not research.available():
+            abort(503, description="AI research needs a configured model provider.")
+        raw_urls = text_field(data, "source_urls", 4_100).splitlines()
+        sources = [line.strip() for line in raw_urls if line.strip()]
+        if len(sources) > 2 or any(len(source) > 2_048 for source in sources):
+            abort(400, description="Enter up to two public article links, one per line.")
+        try:
+            sources = list(dict.fromkeys(extract.normalize_url(source) for source in sources))
+        except ValueError as error:
+            abort(400, description=str(error))
+        try:
+            draft = research.run(draft, catalog, sources)
+        except research.ResearchError as error:
+            abort(502, description=str(error))
     with db():
         db().execute("BEGIN IMMEDIATE")
-        catalog, version, _ = store.current(db())
-        if type_id and type_id not in {row["Type ID"] for row in catalog["types"]}:
-            abort(400, description="Choose a valid misalignment type.")
-        draft = ideator.design(catalog, version, prompt, title, type_id, horizon)
         draft_id, created = save_draft(draft, "", version)
     return jsonify(id=draft_id, data=draft, created=bool(created)), 201 if created else 200
 
