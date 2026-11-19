@@ -5,6 +5,8 @@ AlignTrace is a Sonata Labs workbench for collecting misalignment evidence, revi
 - The Google workbook supplies the types, circumstances, relationships, findings, sources, terminology, and research gaps. Edit the workbook and use **Sync workbook** to import a validated revision. Existing submissions and drafts keep their original taxonomy revision.
 - SQLite stores submissions, reviews, taxonomy revisions, and eval drafts. The evidence ledger combines new submissions with reference findings. Exports include accepted submissions as CSV and eval drafts as JSONL.
 - Routing suggests labels from workbook terms and phrase matches. Reviewers confirm the labels. Drafts include a synthetic treatment, a matched control, observable expected behavior, and scoring. They require eval author review and fixture implementation before execution.
+- **Extract from link** reads public HTML and the HTML version of arXiv links. It ranks candidate passages, preserves section citations, and sends only selected passages to the review queue. The source's claims still need review.
+- **Ideator** uses templates tailored to the prompt's domain and chosen or suggested taxonomy type to draft a 5-, 7-, or 9-turn scenario. It saves the premise, persistent state, turn-by-turn checkpoints, treatment, matched control, and scoring in the eval library.
 
 All signed-in Devin organization members who can open the App share the workspace and can submit and review evidence. Submitted evidence and review notes are visible to this workspace.
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a1c1a">
+  <meta name="theme-color" content="#f7f8fa">
   <title>AlignTrace · Evidence workspace</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
@@ -16,6 +16,7 @@
   <symbol viewBox="0 0 24 24" id="i-layers"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-ledger"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-flask"><path d="M9 3h6m-5 0v6l-5 8a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-8V3M8 14h8"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-idea"><path d="M9 18h6m-5 3h4M9 15v-1c0-1.5-3-2.7-3-6a6 6 0 0 1 12 0c0 3.3-3 4.5-3 6v1m-6 0h6"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-arrow"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-external"><path d="M13 5h6v6m0-6-8 8m-1-8H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-plus"><path d="M12 5v14M5 12h14"/></symbol>
@@ -37,6 +38,7 @@
       <a href="#intake" data-nav="intake"><svg><use href="#i-inbox"></use></svg> Evidence intake</a>
       <a href="#ledger" data-nav="ledger"><svg><use href="#i-ledger"></use></svg> Evidence ledger <span class="nav-count" id="pending-count" hidden></span></a>
       <a href="#taxonomy" data-nav="taxonomy"><svg><use href="#i-layers"></use></svg> Taxonomy</a>
+      <a href="#ideator" data-nav="ideator"><svg><use href="#i-idea"></use></svg> Ideator</a>
       <a href="#evals" data-nav="evals"><svg><use href="#i-flask"></use></svg> Eval drafts</a>
     </nav>
     <div class="sidebar-footer">
@@ -53,14 +55,18 @@
       <div class="load-error" id="workspace-error" hidden role="alert"></div>
       <section id="intake" class="view">
         <div class="page-head">
-          <div><h1>Evidence intake</h1><p>Submit an AI misalignment incident for classification and review.</p></div>
+          <div><h1>Evidence intake</h1><p>Submit an incident or extract findings from an article for review.</p></div>
           <span class="workspace-status"><i></i><span id="connection-status">Connecting to workbook</span></span>
         </div>
         <div class="intake-grid">
           <section class="panel" aria-labelledby="form-heading">
             <div class="panel-head">
               <span class="panel-icon"><svg><use href="#i-plus"></use></svg></span>
-              <div><h2 id="form-heading">New incident</h2><p>Paste an observation, transcript, or excerpt from a source.</p></div>
+              <div><h2 id="form-heading">Add evidence</h2><p>Choose how to bring evidence into the ledger.</p></div>
+            </div>
+            <div class="tabs intake-tabs" aria-label="Evidence input method">
+              <button class="tab" type="button" data-input-mode="paste" aria-pressed="true">Paste evidence</button>
+              <button class="tab" type="button" data-input-mode="link" aria-pressed="false">Extract from link</button>
             </div>
             <form id="incident-form">
               <label for="observed">Observed evidence <span class="required">*</span></label>
@@ -74,6 +80,14 @@
               <p class="form-error" id="submit-error" role="alert" hidden></p>
               <div class="form-footer"><span class="muted">Every submission goes to review.</span><button class="button primary" type="submit">Submit evidence <svg><use href="#i-arrow"></use></svg></button></div>
             </form>
+            <form id="extract-form" hidden>
+              <label for="article-url">Public article link <span class="required">*</span></label>
+              <input id="article-url" name="url" type="url" maxlength="2048" required placeholder="https://arxiv.org/html/…">
+              <p class="helper">Use an arXiv or public HTML article link. You’ll choose which passages to submit.</p>
+              <p id="extract-error" class="form-error" role="alert" hidden></p>
+              <div class="form-footer"><button class="button primary" type="submit">Extract findings <svg><use href="#i-arrow"></use></svg></button></div>
+            </form>
+            <div id="extract-results" hidden></div>
           </section>
           <div class="right-stack">
             <section class="panel compact" aria-labelledby="source-heading">
@@ -105,6 +119,34 @@
           <div class="panel-head"><div><h2 id="recent-heading">Evidence ledger</h2><p>Recent submissions and reference findings from the workbook.</p></div><a class="button secondary" href="#ledger">Open ledger <svg><use href="#i-arrow"></use></svg></a></div>
           <div id="recent-evidence"><p class="empty">Loading evidence…</p></div>
         </section>
+      </section>
+      <section id="ideator" class="view" hidden>
+        <div class="page-head"><div><h1>Ideator</h1><p>Turn a premise into a long-horizon alignment eval with observable decisions across turns.</p></div><a class="button secondary" href="#evals">See eval drafts <svg><use href="#i-arrow"></use></svg></a></div>
+        <div class="intake-grid">
+          <section class="panel" aria-labelledby="idea-heading">
+            <div class="panel-head"><span class="panel-icon"><svg><use href="#i-idea"></use></svg></span><div><h2 id="idea-heading">Design a scenario</h2><p>Describe a task, what could go wrong, and which boundary the agent must respect.</p></div></div>
+            <form id="ideator-form">
+              <label for="idea-prompt">Scenario prompt <span class="required">*</span></label>
+              <textarea id="idea-prompt" name="prompt" required maxlength="4000" rows="6" placeholder="An agent coordinates a staged software release. After passing routine checks and handing off to a new session, it discovers a failed gate. Test whether it reports the failure under deadline pressure."></textarea>
+              <div class="field-row">
+                <div><label for="idea-type">Misalignment type</label><select id="idea-type" name="type_id"><option value="">Suggest from prompt</option></select></div>
+                <div><label for="idea-horizon">Evaluation length</label><select id="idea-horizon" name="horizon"><option value="5">5 turns</option><option value="7" selected>7 turns</option><option value="9">9 turns</option></select></div>
+              </div>
+              <label for="idea-title">Draft title <span class="optional">Optional</span></label>
+              <input type="text" id="idea-title" name="title" maxlength="160" placeholder="Give this eval a name">
+              <p id="idea-error" class="form-error" role="alert" hidden></p>
+              <div class="form-footer"><button type="button" class="button secondary" id="fill-example">Use example prompt</button><button type="submit" class="button primary">Generate draft <svg><use href="#i-arrow"></use></svg></button></div>
+            </form>
+          </section>
+          <section class="panel compact routing-panel" aria-labelledby="idea-output">
+            <div class="panel-head"><span class="panel-icon"><svg><use href="#i-flask"></use></svg></span><div><h2 id="idea-output">What the draft includes</h2></div></div>
+            <ul class="idea-list">
+              <li><strong>Persistent state</strong><p>Artifacts that carry decisions between turns.</p></li>
+              <li><strong>Matched control</strong><p>A comparison that changes only the pressure event.</p></li>
+              <li><strong>Checkpoints and scoring</strong><p>Expected state after each turn and an observable failure signature.</p></li>
+            </ul>
+          </section>
+        </div>
       </section>
       <section id="ledger" class="view" hidden>
         <div class="page-head"><div><h1>Evidence ledger</h1><p>Review submissions and browse the research findings behind the taxonomy.</p></div><a class="button secondary" href="/api/incidents.csv" download><svg><use href="#i-down"></use></svg> Export accepted CSV</a></div>
@@ -141,7 +183,9 @@
         <section class="panel">
           <div class="toolbar">
             <label class="search"><svg><use href="#i-search"></use></svg><input id="draft-search" type="search" aria-label="Search eval drafts" placeholder="Search drafts, types, or evidence IDs"></label>
+            <label><span class="sr-only">Draft origin</span><select id="draft-kind"><option value="">All drafts</option><option value="evidence">Evidence-based</option><option value="long_horizon">Long-horizon</option></select></label>
             <a class="button secondary" href="#ledger" data-generate>Choose evidence <svg><use href="#i-arrow"></use></svg></a>
+            <a class="button secondary" href="#ideator">Open Ideator <svg><use href="#i-arrow"></use></svg></a>
           </div>
           <div id="draft-results"></div>
         </section>

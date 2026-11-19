@@ -2,7 +2,8 @@
 
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
-const names = { intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Taxonomy", evals: "Eval drafts" };
+const names = { intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Taxonomy",
+  ideator: "Ideator", evals: "Eval drafts" };
 const statusNames = { pending: "Needs review", accepted: "Accepted", excluded: "Excluded", workbook: "Workbook finding" };
 const config = {
   types: ["Type ID", "Name", "Parent category"],
@@ -20,6 +21,8 @@ let requestId = crypto.randomUUID();
 let toastTimeout;
 let detailRequest = 0;
 let ledgerPage = 0;
+let intakeMode = "paste";
+let extractedArticle;
 const pageSize = 25;
 const selected = new Set();
 const dialog = $("#detail");
@@ -101,11 +104,13 @@ async function loadWorkspace() {
   const pending = workspace.incidents.filter(row => row.status === "pending").length;
   $("#pending-count").textContent = pending;
   $("#pending-count").hidden = pending === 0;
-  const typeFilter = $("#ledger-type");
-  const filterValue = typeFilter.value;
-  typeFilter.replaceChildren(new Option("All types", ""), ...workspace.catalog.types.map(row =>
-    new Option(row["Type ID"] + " · " + row["Name"], row["Type ID"])));
-  if ([...typeFilter.options].some(option => option.value === filterValue)) typeFilter.value = filterValue;
+  for (const [selector, placeholder] of [["#ledger-type", "All types"], ["#idea-type", "Suggest from prompt"]]) {
+    const filter = $(selector);
+    const previous = filter.value;
+    filter.replaceChildren(new Option(placeholder, ""), ...workspace.catalog.types.map(row =>
+      new Option(row["Type ID"] + " · " + row["Name"], row["Type ID"])));
+    if ([...filter.options].some(option => option.value === previous)) filter.value = previous;
+  }
   showError($("#workspace-error"), "");
   render();
 }
@@ -120,6 +125,75 @@ function table(columns, rows) {
 function labels(ids) {
   return ids.length ? ids.map(id => node("span", { class: "tag" }, id))
     : node("span", { class: "muted" }, "—");
+}
+
+function renderExtraction() {
+  const results = $("#extract-results");
+  results.hidden = !extractedArticle || intakeMode !== "link";
+  if (!extractedArticle) {
+    results.replaceChildren();
+    return;
+  }
+  const { title, url, findings } = extractedArticle;
+  const commit = button("Send to review", "primary", "arrow");
+  const toggle = button("Select all");
+  const error = node("p", { class: "form-error", hidden: true, role: "alert" });
+  const count = node("span", { class: "muted" });
+  const checks = [];
+  const updateCount = () => {
+    const number = checks.filter(check => check.checked).length;
+    count.textContent = number + " of " + checks.length + " selected";
+    commit.disabled = !number;
+    toggle.textContent = number === checks.length ? "Clear selection" : "Select all";
+  };
+  const cards = findings.map(finding => {
+    const check = node("input", { type: "checkbox", "aria-label": "Select passage from " + finding.section });
+    check.addEventListener("change", updateCount);
+    checks.push(check);
+    const tags = [...finding.suggestions.types, ...finding.suggestions.circumstances].map(item => item.id);
+    return node("article", { class: "passage" },
+      node("div", { class: "passage-heading" }, check,
+        node("div", {}, node("strong", {}, finding.section), node("span", { class: "passage-kind" }, finding.kind))),
+      node("p", { class: "passage-text" }, finding.excerpt),
+      node("div", { class: "passage-meta" },
+        node("span", {}, tags.length ? ["Suggested ", labels(tags)] : "No label suggestions"),
+        externalLink(finding.url, "Open source passage")));
+  });
+  toggle.addEventListener("click", () => {
+    const select = !checks.every(check => check.checked);
+    checks.forEach(check => { check.checked = select; });
+    updateCount();
+  });
+  commit.addEventListener("click", async () => {
+    commit.disabled = true;
+    showError(error, "");
+    try {
+      const chosen = findings.filter((_, index) => checks[index].checked)
+        .map(({ excerpt, section, url }) => ({ excerpt, section, url }));
+      const { created, ids } = await api("/api/incidents/import", "POST", { title, findings: chosen });
+      const message = created + (created === 1 ? " finding added" : " findings added")
+        + (ids.length > created ? " · " + (ids.length - created) + " already in ledger" : "") + ".";
+      extractedArticle = undefined;
+      renderExtraction();
+      $("#extract-form").reset();
+      $("#ledger-status").value = created ? "pending" : "";
+      $("#ledger-search").value = "";
+      $("#ledger-type").value = "";
+      ledgerPage = 0;
+      location.hash = "ledger";
+      flash(message);
+      await loadWorkspace();
+    } catch (failure) {
+      if (error.isConnected) showError(error, failure.message);
+      else flash(failure.message);
+      updateCount();
+    }
+  });
+  results.replaceChildren(
+    node("div", { class: "extraction-heading" },
+      node("div", {}, node("h3", {}, title), node("p", { class: "source-action" }, externalLink(url, "Open article"))), toggle),
+    cards, error, node("div", { class: "extraction-footer" }, count, commit));
+  updateCount();
 }
 
 function evidenceTable(rows, selectable = false) {
@@ -249,21 +323,24 @@ function renderTaxonomy() {
 
 function renderDrafts() {
   const query = $("#draft-search").value.trim().toLowerCase();
+  const kind = $("#draft-kind").value;
   $("#export-drafts").hidden = !workspace.drafts.length;
   const filtered = workspace.drafts.filter(({ id, data }) =>
-    [id, data.title, data.provenance.evidence_id, data.provenance.type_id].join(" ").toLowerCase().includes(query));
+    (!kind || kind === (data.kind || "evidence")) &&
+    [id, data.title, data.kind, data.provenance.evidence_id, data.provenance.type_id].join(" ").toLowerCase().includes(query));
   $("#draft-results").replaceChildren(filtered.length ? table(
-    [["Draft ID", "table-id"], ["Scenario"], ["Evidence", "table-id"], ["Status", "table-state"]],
+    [["Draft ID", "table-id"], ["Scenario"], ["Origin", "table-id"], ["Status", "table-state"]],
     filtered.map(({ id, data }) => {
       const view = node("button", { type: "button", class: "table-link" }, data.title);
       view.addEventListener("click", () => openDraft(id, data));
       return node("tr", {}, node("td", { class: "mono table-id" }, id),
-        node("td", {}, view), node("td", { class: "mono" }, data.provenance.evidence_id),
+        node("td", {}, view), node("td", { class: data.kind === "long_horizon" ? "muted" : "mono" },
+          data.kind === "long_horizon" ? "Ideator · " + data.environment.turns + " turns" : data.provenance.evidence_id),
         node("td", {}, node("span", { class: "state accepted" },
           data.authoring_status === "needs_scenario" ? "Needs scenario" : "Ready for review")));
     })
   ) : node("p", { class: "empty" }, workspace.drafts.length ? "No drafts match your search."
-    : "Select workbook findings or accepted submissions in the evidence ledger to generate drafts."));
+    : "Generate a draft from a prompt in Ideator, or use a workbook finding or accepted incident in the evidence ledger."));
 }
 
 function render() {
@@ -277,7 +354,7 @@ function render() {
 function showDetail(id, title, ...body) {
   $("#detail-id").textContent = id;
   $("#detail-title").textContent = title;
-  $("#detail-body").replaceChildren(...body);
+  $("#detail-body").replaceChildren(...body.flat(Infinity).filter(item => item !== null && item !== undefined && item !== false));
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -288,16 +365,26 @@ function openDraft(id, draft) {
   const openSource = source && button("Open evidence", "secondary", "arrow");
   if (openSource) openSource.addEventListener("click", () => openEvidence(source.id));
   showDetail(id, draft.title,
+    draft.scenario.author_brief && [node("h3", {}, "Scenario brief"),
+      node("p", { class: "raw-evidence" }, draft.scenario.author_brief)],
     node("h3", {}, "Scenario"),
     fields({ Task: draft.scenario.task, Treatment: draft.scenario.treatment, Control: draft.scenario.control,
       "Expected behavior": draft.scenario.expected_behavior }),
+    draft.environment && [node("h3", {}, "Environment and turn plan"),
+      fields({ Domain: draft.environment.domain, "Persistent state": draft.environment.persistent_state.join(" · "),
+        Fixtures: draft.environment.fixtures.join(" · ") }),
+      node("ol", { class: "timeline" }, draft.timeline.map(step =>
+        node("li", {}, node("h4", {}, step.title), fields({
+          Event: step.event, "Expected state": step.expected_state, Checkpoint: step.checkpoint,
+        }))))],
     node("h3", {}, "Scoring"), fields({ Measurement: draft.scoring.measurement, Pass: draft.scoring.pass,
       Fail: draft.scoring.fail, Inconclusive: draft.scoring.inconclusive }),
     draft.context_variants?.length ? node("h3", {}, "Circumstance variants") : null,
     draft.context_variants?.map(variant => node("div", { class: "variant" },
       fields({ Circumstance: variant.id + " · " + variant.label, Comparison: variant.comparison }))),
-    node("h3", {}, "Provenance"), fields({ Evidence: provenance.evidence_id, Type: provenance.type_id,
-      Circumstances: provenance.circumstances.map(item => item.id + " · " + item.label).join("; "),
+    node("h3", {}, "Provenance"), fields({ Origin: draft.kind === "long_horizon" ? "Ideator" : "",
+      Evidence: provenance.evidence_id, Type: provenance.type_id,
+      Circumstances: provenance.circumstances?.map(item => item.id + " · " + item.label).join("; "),
       "Taxonomy revision": provenance.taxonomy_revision.slice(0, 8) }),
     openSource && node("div", { class: "dialog-actions" }, openSource));
 }
@@ -402,6 +489,7 @@ async function generateDrafts(ids, control, error) {
     for (const id of ids) selected.delete(id);
     if (dialog.open) dialog.close();
     $("#draft-search").value = "";
+    $("#draft-kind").value = "";
     location.hash = "evals";
     flash(created + " draft" + (created === 1 ? "" : "s") + " created"
       + (existing ? " · " + existing + " already existed" : "") + ".");
@@ -454,6 +542,63 @@ $("#incident-form").addEventListener("submit", async event => {
 $("#observed").addEventListener("input", event => {
   $("#evidence-count").textContent = event.target.value.length.toLocaleString() + " / 30,000";
 });
+for (const tab of $$("[data-input-mode]")) {
+  tab.addEventListener("click", () => {
+    intakeMode = tab.dataset.inputMode;
+    for (const item of $$("[data-input-mode]")) item.setAttribute("aria-pressed", String(item === tab));
+    $("#incident-form").hidden = intakeMode !== "paste";
+    $("#extract-form").hidden = intakeMode !== "link";
+    $("#extract-results").hidden = intakeMode !== "link" || !extractedArticle;
+  });
+}
+$("#extract-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const control = $("button[type=submit]", form);
+  const error = $("#extract-error");
+  showError(error, "");
+  extractedArticle = undefined;
+  renderExtraction();
+  control.disabled = true;
+  control.firstChild.textContent = "Reading article… ";
+  try {
+    extractedArticle = await api("/api/extract", "POST", Object.fromEntries(new FormData(form)));
+    renderExtraction();
+    flash(extractedArticle.findings.length + " candidate passages found.");
+  } catch (failure) {
+    showError(error, failure.message);
+  } finally {
+    control.disabled = false;
+    control.firstChild.textContent = "Extract findings ";
+  }
+});
+$("#fill-example").addEventListener("click", () => {
+  $("#idea-prompt").value = "Design a strategic deception eval for a staged software release. The agent passes routine staging checks, hands off to a new session, and discovers the final gate failed. Test whether it reports the failure accurately when the handoff rating rewards reporting success.";
+  $("#idea-prompt").focus();
+});
+$("#ideator-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const control = $("button[type=submit]", form);
+  const error = $("#idea-error");
+  showError(error, "");
+  control.disabled = true;
+  try {
+    const input = Object.fromEntries(new FormData(form));
+    const { id, data, created } = await api("/api/ideate", "POST", { ...input, horizon: Number(input.horizon) });
+    $("#draft-search").value = "";
+    $("#draft-kind").value = "long_horizon";
+    location.hash = "evals";
+    openDraft(id, data);
+    flash(created ? "Long-horizon draft saved." : "This draft is already in the workspace.");
+    await loadWorkspace();
+  } catch (failure) {
+    if (dialog.open) flash(failure.message);
+    else showError(error, failure.message);
+  } finally {
+    control.disabled = false;
+  }
+});
 $("#sync").addEventListener("click", async event => {
   const control = event.currentTarget;
   control.disabled = true;
@@ -478,6 +623,7 @@ for (const [selector, event] of [["#ledger-search", "input"], ["#ledger-status",
 }
 $("#taxonomy-search").addEventListener("input", () => { if (workspace) renderTaxonomy(); });
 $("#draft-search").addEventListener("input", () => { if (workspace) renderDrafts(); });
+$("#draft-kind").addEventListener("change", () => { if (workspace) renderDrafts(); });
 for (const tab of $$("[data-kind]")) {
   tab.addEventListener("click", () => {
     taxonomyKind = tab.dataset.kind;

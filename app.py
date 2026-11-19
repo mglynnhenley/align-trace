@@ -5,14 +5,17 @@ import hashlib
 import io
 import json
 import sys
+from http.client import HTTPException as UpstreamError
 from contextlib import closing
 from urllib.parse import urlsplit
-from uuid import UUID, uuid4
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from flask import Flask, Response, abort, g, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
 import evals
+import extract
+import ideator
 import routing
 import store
 import workbook
@@ -137,6 +140,22 @@ def sync():
     return jsonify(version=version)
 
 
+def create_incident(request_id, title, evidence, source, context, catalog, version, routing_text):
+    existing = db().execute("SELECT id FROM incidents WHERE request_id=?", (request_id,)).fetchone()
+    if existing:
+        return existing["id"], False
+    suggestions = routing.classify(catalog, *routing_text)
+    incident_id = "AT-" + uuid4().hex[:12].upper()
+    timestamp = workbook.now()
+    db().execute(
+        """INSERT INTO incidents (id, request_id, title, evidence, source_url, context, suggestions,
+                                  catalog_version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (incident_id, request_id, title, evidence, source, context, json.dumps(suggestions),
+         version, timestamp, timestamp),
+    )
+    return incident_id, True
+
+
 @app.post("/api/incidents")
 def submit():
     data = payload()
@@ -152,20 +171,54 @@ def submit():
         abort(400, description="Enter an HTTP or HTTPS source URL.")
     with db():
         db().execute("BEGIN IMMEDIATE")
-        existing = db().execute("SELECT id FROM incidents WHERE request_id=?", (request_id,)).fetchone()
-        if existing:
-            return jsonify(id=existing["id"])
         catalog, version, _ = store.current(db())
-        suggestions = routing.classify(catalog, title, evidence, context)
-        incident_id = "AT-" + uuid4().hex[:12].upper()
-        timestamp = workbook.now()
-        db().execute(
-            """INSERT INTO incidents (id, request_id, title, evidence, source_url, context, suggestions,
-                                      catalog_version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (incident_id, request_id, title, evidence, source, context, json.dumps(suggestions),
-             version, timestamp, timestamp),
+        incident_id, created = create_incident(
+            request_id, title, evidence, source, context, catalog, version, (title, evidence, context)
         )
-    return jsonify(id=incident_id), 201
+    return jsonify(id=incident_id), 201 if created else 200
+
+
+@app.post("/api/extract")
+def extract_article():
+    source = text_field(payload(), "url", 2_048, required=True)
+    try:
+        url, html = extract.fetch(extract.normalize_url(source))
+        catalog, _, _ = store.current(db())
+        return jsonify(extract.extract(html, url, catalog))
+    except ValueError as error:
+        abort(422, description=str(error))
+    except (OSError, UpstreamError):
+        abort(502, description="The article could not be loaded. Try its public HTML link or paste an excerpt.")
+
+
+@app.post("/api/incidents/import")
+def import_findings():
+    data = payload()
+    paper = text_field(data, "title", 240, required=True)
+    findings = data.get("findings")
+    if (not isinstance(findings, list) or not 1 <= len(findings) <= extract.MAX_FINDINGS
+            or not all(isinstance(finding, dict) for finding in findings)):
+        abort(400, description=f"Select one to {extract.MAX_FINDINGS} findings to send to review.")
+    records = []
+    for finding in findings:
+        excerpt = text_field(finding, "excerpt", 1_700, required=True)
+        section = text_field(finding, "section", 240, required=True)
+        url = text_field(finding, "url", 2_048, required=True)
+        if not valid_url(url):
+            abort(400, description="Each finding needs a valid source link.")
+        heading = section[:62] + " · " + paper[:94]
+        context = f"Extracted passage from {paper}, section: {section}. Verify the authors’ context and whether the passage reports an observed result."
+        key = str(uuid5(NAMESPACE_URL, "aligntrace:passage:" + url + "\n" + excerpt))
+        records.append((key, heading, excerpt, url, context))
+    ids, created = [], 0
+    with db():
+        db().execute("BEGIN IMMEDIATE")
+        catalog, version, _ = store.current(db())
+        for key, heading, excerpt, url, context in records:
+            incident_id, is_new = create_incident(key, heading, excerpt, url, context, catalog, version, (excerpt,))
+            ids.append(incident_id)
+            created += is_new
+    return jsonify(ids=ids, created=created)
 
 
 @app.get("/api/incidents/<incident_id>")
@@ -232,16 +285,40 @@ def generate():
                 title, source = "Reviewed submission", "incident"
             for type_id in types:
                 draft = evals.make_draft(catalog, version, evidence_id, title, source, type_id, circumstances)
-                content = json.dumps(draft, sort_keys=True, ensure_ascii=False)
-                fingerprint = hashlib.sha256(content.encode()).hexdigest()
-                draft_id = "EV-" + fingerprint[:16].upper()
-                result = db().execute(
-                    "INSERT OR IGNORE INTO drafts VALUES (?, ?, ?, ?, ?, ?)",
-                    (draft_id, fingerprint, evidence_id, version, content, workbook.now()),
-                )
-                inserted += result.rowcount
-                existing += 1 - result.rowcount
+                _, created = save_draft(draft, evidence_id, version)
+                inserted += created
+                existing += 1 - created
     return jsonify(created=inserted, existing=existing)
+
+
+def save_draft(draft, evidence_id, version):
+    content = json.dumps(draft, sort_keys=True, ensure_ascii=False)
+    fingerprint = hashlib.sha256(content.encode()).hexdigest()
+    draft_id = "EV-" + fingerprint[:16].upper()
+    result = db().execute(
+        "INSERT OR IGNORE INTO drafts VALUES (?, ?, ?, ?, ?, ?)",
+        (draft_id, fingerprint, evidence_id, version, content, workbook.now()),
+    )
+    return draft_id, result.rowcount
+
+
+@app.post("/api/ideate")
+def ideate():
+    data = payload()
+    prompt = text_field(data, "prompt", 4_000, required=True)
+    title = text_field(data, "title", 160)
+    type_id = text_field(data, "type_id", 32)
+    horizon = data.get("horizon", 7)
+    if type(horizon) is not int or horizon not in {5, 7, 9}:
+        abort(400, description="Choose a 5-, 7-, or 9-turn scenario.")
+    with db():
+        db().execute("BEGIN IMMEDIATE")
+        catalog, version, _ = store.current(db())
+        if type_id and type_id not in {row["Type ID"] for row in catalog["types"]}:
+            abort(400, description="Choose a valid misalignment type.")
+        draft = ideator.design(catalog, version, prompt, title, type_id, horizon)
+        draft_id, created = save_draft(draft, "", version)
+    return jsonify(id=draft_id, data=draft, created=bool(created)), 201 if created else 200
 
 
 @app.get("/api/drafts.jsonl")
