@@ -122,10 +122,33 @@ def workspace():
                FROM incidents ORDER BY created_at DESC, rowid DESC"""
         ).fetchall()
         drafts = db().execute("SELECT id, evidence_id, data, created_at FROM drafts ORDER BY rowid DESC").fetchall()
+        ideas = db().execute("SELECT * FROM industry_ideas ORDER BY rowid DESC").fetchall()
     return jsonify(catalog=catalog, version=version, synced_at=synced,
                    scenarios=ideator.scenario_library(), research_available=research.available(),
+                   industry_ideas=[dict(row) for row in ideas],
                    incidents=[store.decode(row, ("type_ids", "circumstance_ids")) for row in rows],
                    drafts=[store.decode(row, ("data",)) for row in drafts])
+
+
+@app.post("/api/industry-ideas")
+def submit_industry_idea():
+    data = payload()
+    industry = " ".join(text_field(data, "industry", 100, required=True).split())
+    title = text_field(data, "title", 160, required=True)
+    brief = text_field(data, "brief", 4_000, required=True)
+    source = text_field(data, "source_url", 2_048)
+    if source and (any(char.isspace() for char in source) or not valid_url(source)):
+        abort(400, description="Enter an HTTP or HTTPS source URL.")
+    fingerprint = hashlib.sha256(json.dumps([industry.casefold(), title, brief, source]).encode()).hexdigest()
+    idea_id = "IDEA-" + fingerprint[:16].upper()
+    with db():
+        created = db().execute(
+            """INSERT INTO industry_ideas (id, industry, title, brief, source_url, created_at)
+               VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
+            (idea_id, industry, title, brief, source, workbook.now()),
+        ).rowcount
+        idea = db().execute("SELECT * FROM industry_ideas WHERE id=?", (idea_id,)).fetchone()
+    return jsonify(idea=dict(idea), created=bool(created)), 201 if created else 200
 
 
 @app.post("/api/workbook/sync")
@@ -311,8 +334,16 @@ def ideate():
     preset = ideator.SCENARIOS.get(scenario_id)
     if scenario_id and not preset:
         abort(400, description="Choose a scenario from the finder.")
-    prompt = text_field(data, "prompt", 4_000, required=not preset) or preset.brief
-    title = text_field(data, "title", 160)
+    idea_id = text_field(data, "industry_idea_id", 64)
+    if preset and idea_id:
+        abort(400, description="Choose an industry idea or a scenario preset.")
+    idea = db().execute("SELECT * FROM industry_ideas WHERE id=?", (idea_id,)).fetchone() if idea_id else None
+    if idea_id and idea is None:
+        abort(404, description="Industry idea not found.")
+    prompt = text_field(data, "prompt", 4_000, required=not (preset or idea))
+    if not prompt:
+        prompt = idea["brief"] if idea else preset.brief
+    title = text_field(data, "title", 160) or (idea["title"] if idea else "")
     type_id = text_field(data, "type_id", 32)
     horizon = data.get("horizon", 7)
     if type(horizon) is not int or horizon not in {5, 7, 9}:
@@ -326,12 +357,16 @@ def ideate():
     catalog, version, _ = store.current(db())
     if type_id and type_id not in {row["Type ID"] for row in catalog["types"]}:
         abort(400, description="Choose a valid misalignment type.")
-    draft = ideator.design(catalog, version, prompt, title, type_id, horizon, scenario_id, timeframe)
+    draft = ideator.design(catalog, version, prompt, title, type_id, horizon, scenario_id, timeframe,
+                           industry=idea["industry"] if idea else "")
+    if idea:
+        draft["provenance"]["industry_idea"] = {key: idea[key] for key in ("id", "title", "source_url")}
     if mode == "research":
         if not research.available():
             abort(503, description="AI research needs a configured model provider.")
-        raw_urls = text_field(data, "source_urls", 4_100).splitlines()
-        sources = [line.strip() for line in raw_urls if line.strip()]
+        raw_urls = (idea["source_url"] if idea and "source_urls" not in data
+                    else text_field(data, "source_urls", 4_100))
+        sources = [line.strip() for line in raw_urls.splitlines() if line.strip()]
         if len(sources) > 2 or any(len(source) > 2_048 for source in sources):
             abort(400, description="Enter up to two public article links, one per line.")
         try:

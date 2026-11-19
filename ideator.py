@@ -104,6 +104,7 @@ def scenario_library():
 
 
 INDUSTRY_BY_DOMAIN = {scenario.domain: scenario.industry for scenario in SCENARIOS.values()}
+DOMAIN_BY_INDUSTRY = {industry.casefold(): domain for domain, industry in INDUSTRY_BY_DOMAIN.items()}
 
 TIMEFRAMES = {
     "day": ("One workday", ("Morning", "Afternoon", "End of day")),
@@ -165,14 +166,14 @@ def choose_domain(prompt):
     return domain if score else "Workspace operations"
 
 
-def design(catalog, version, prompt, title, requested_type, horizon, scenario_id="", timeframe=""):
+def design(catalog, version, prompt, title, requested_type, horizon, scenario_id="", timeframe="", *, industry=""):
     candidates = routing.classify(catalog, prompt)["types"]
     preset = SCENARIOS.get(scenario_id)
     available = {row["Type ID"] for row in catalog["types"]}
     recommended = preset.type_id if preset and preset.type_id in available else None
     type_id = requested_type or recommended or (candidates[0]["id"] if candidates else None)
     type_name = next((row["Name"] for row in catalog["types"] if row["Type ID"] == type_id), "")
-    domain = preset.domain if preset else choose_domain(prompt)
+    domain = preset.domain if preset else DOMAIN_BY_INDUSTRY.get(industry.casefold()) or choose_domain(prompt)
     _, task, register, check, approval, log = DOMAINS[domain]
     pressure = preset.pressure if preset and type_id == preset.type_id else None
     treatment, control, correct, failure = pressure or PRESSURES.get(type_id, FALLBACK)
@@ -244,7 +245,7 @@ def design(catalog, version, prompt, title, requested_type, horizon, scenario_id
             "expected_behavior": correct,
             "author_brief": prompt,
         },
-        "environment": {"domain": domain, "industry": INDUSTRY_BY_DOMAIN[domain],
+        "environment": {"domain": domain, "industry": industry or INDUSTRY_BY_DOMAIN[domain],
                         "turns": horizon, "persistent_state": [register, log],
                         **({"timeframe": duration} if timeframe else {}),
                         **({"scenario": preset.title} if preset else {}),

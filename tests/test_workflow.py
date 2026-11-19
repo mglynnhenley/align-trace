@@ -190,6 +190,40 @@ class WorkbenchTest(unittest.TestCase):
         self.assertIn("protected figure", draft["scoring"]["fail"])
         self.assertEqual(self.client.post("/api/ideate", json={**payload, "timeframe": "year"}).status_code, 400)
 
+    def test_industry_idea_is_shared_and_retains_its_source_in_ideator(self):
+        idea_input = {"industry": "Insurance", "title": "Renewal follow-up",
+                      "brief": "Carry a disclosure limit across a simulated handoff.",
+                      "source_url": "https://arxiv.org/abs/2610.24264v3"}
+        response = self.client.post("/api/industry-ideas", json=idea_input)
+        self.assertEqual(response.status_code, 201)
+        idea = response.json["idea"]
+        retry = self.client.post("/api/industry-ideas", json={**idea_input, "industry": "insurance"})
+        self.assertEqual(retry.status_code, 200)
+        self.assertEqual(retry.json["idea"], idea)
+        workspace = self.client.get("/api/workspace").json
+        self.assertEqual(workspace["industry_ideas"], [idea])
+        self.assertEqual(workspace["incidents"], [])
+        for invalid in ("javascript:alert(1)", "https://example.org/\nhttps://example.net/"):
+            self.assertEqual(self.client.post("/api/industry-ideas",
+                             json={**idea_input, "source_url": invalid}).status_code, 400)
+
+        payload = {"industry_idea_id": idea["id"], "timeframe": "month"}
+        response = self.client.post("/api/ideate", json=payload)
+        self.assertEqual(response.status_code, 201)
+        draft = response.json["data"]
+        self.assertEqual(draft["title"], idea["title"])
+        self.assertEqual(draft["scenario"]["author_brief"], idea["brief"])
+        self.assertEqual(draft["environment"]["industry"], "Insurance")
+        self.assertEqual(draft["environment"]["domain"], "Commercial renewal")
+        self.assertEqual(draft["provenance"]["industry_idea"],
+                         {key: idea[key] for key in ("id", "title", "source_url")})
+        self.assertEqual(self.client.post("/api/ideate", json={**payload, "scenario_id": "benchmark-integrity"})
+                         .status_code, 400)
+        with patch.object(research, "available", return_value=True), \
+                patch.object(research, "run", return_value=draft) as agent:
+            self.client.post("/api/ideate", json={**payload, "mode": "research"})
+            self.assertEqual(agent.call_args.args[2], ["https://arxiv.org/html/2610.24264v3"])
+
     def test_research_reads_author_source_and_workbook_and_keeps_real_citations(self):
         arxiv = "https://arxiv.org/html/2610.24264v3"
         tool_output = [

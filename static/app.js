@@ -3,7 +3,7 @@
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
 const names = { intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Taxonomy",
-  ideator: "Ideator", evals: "Eval drafts" };
+  ideas: "Industry ideas", ideator: "Ideator", evals: "Eval drafts" };
 const statusNames = { pending: "Needs review", accepted: "Accepted", excluded: "Excluded", workbook: "Workbook finding" };
 const config = {
   types: ["Type ID", "Name", "Parent category"],
@@ -117,6 +117,17 @@ async function loadWorkspace() {
   industryFilter.replaceChildren(new Option("All industries", ""),
     ...Array.from(industries, value => new Option(value, value)));
   if (industries.has(industry)) industryFilter.value = industry;
+  const ideasFilter = $("#ideas-industry");
+  const previousIdeaIndustry = ideasFilter.value;
+  const feedIndustries = new Map((workspace.industry_ideas || [])
+    .map(idea => [idea.industry.toLowerCase(), idea.industry]));
+  ideasFilter.replaceChildren(new Option("All industries", ""), ...Array.from(feedIndustries).sort()
+    .map(([value, label]) => new Option(label, value)));
+  if (feedIndustries.has(previousIdeaIndustry)) ideasFilter.value = previousIdeaIndustry;
+  for (const [key, label] of feedIndustries) {
+    if (![...industries].some(industry => industry.toLowerCase() === key)) industries.add(label);
+  }
+  $("#idea-industries").replaceChildren(...Array.from(industries).sort().map(value => node("option", { value })));
   $("#research-option").disabled = !workspace.research_available;
   $("#research-status").textContent = workspace.research_available
     ? "AI research searches the workbook and can read your source links."
@@ -139,6 +150,44 @@ function labels(ids) {
     : node("span", { class: "muted" }, "—");
 }
 
+function showIdeaOrigin(industry, title) {
+  $("#picked-industry").textContent = industry;
+  $("#picked-title").textContent = title;
+  $("#picked-scenario").hidden = false;
+}
+
+function renderIndustryIdeas() {
+  const ideas = workspace.industry_ideas || [];
+  const industry = $("#ideas-industry").value;
+  const terms = $("#ideas-search").value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const rows = ideas.filter(idea => {
+    const searchable = [idea.industry, idea.title, idea.brief].join(" ").toLowerCase();
+    return (!industry || idea.industry.toLowerCase() === industry) && terms.every(term => searchable.includes(term));
+  });
+  $("#ideas-feed").replaceChildren(...(rows.length ? rows.map(idea => {
+    const useIdea = button("Use in Ideator", "secondary", "arrow");
+    useIdea.addEventListener("click", () => {
+      $("#idea-scenario").value = "";
+      $("#idea-feed-id").value = idea.id;
+      $("#idea-prompt").value = idea.brief;
+      $("#idea-title").value = idea.title;
+      $("#idea-urls").value = idea.source_url;
+      showIdeaOrigin(idea.industry, idea.title);
+      renderScenarioFinder();
+      location.hash = "ideator";
+      navigate();
+      $("#idea-prompt").focus({ preventScroll: true });
+    });
+    return node("article", { class: "feed-item" },
+      node("p", { class: "muted" }, idea.industry, " · ",
+        node("time", { datetime: idea.created_at }, new Date(idea.created_at).toLocaleDateString())),
+      node("h2", {}, idea.title),
+      node("p", { class: "feed-brief" }, idea.brief),
+      node("div", { class: "feed-actions" }, useIdea, idea.source_url && externalLink(idea.source_url, "Open source")));
+  }) : [node("p", { class: "empty" }, ideas.length ? "No ideas match your filters."
+    : "No industry ideas have been shared yet.")]));
+}
+
 function renderScenarioFinder() {
   const industry = $("#finder-industry").value;
   const terms = $("#finder-query").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -156,13 +205,15 @@ function renderScenarioFinder() {
         node("span", { class: "muted" }, scenario.industry, " · ", typeNames.get(scenario.type_id) || scenario.type_id)),
       icon("arrow"));
     pick.addEventListener("click", () => {
-      const previous = (workspace.scenarios || []).find(item => item.id === selectedId);
+      const feedIdea = (workspace.industry_ideas || []).find(item => item.id === $("#idea-feed-id").value);
+      const previous = feedIdea || (workspace.scenarios || []).find(item => item.id === selectedId);
       const prompt = $("#idea-prompt");
       if (!prompt.value.trim() || prompt.value === previous?.brief) prompt.value = scenario.brief;
+      if (feedIdea && $("#idea-title").value === feedIdea.title) $("#idea-title").value = "";
+      if (feedIdea && $("#idea-urls").value === feedIdea.source_url) $("#idea-urls").value = "";
       $("#idea-scenario").value = scenario.id;
-      $("#picked-title").textContent = scenario.title;
-      $("#picked-industry").textContent = scenario.industry;
-      $("#picked-scenario").hidden = false;
+      $("#idea-feed-id").value = "";
+      showIdeaOrigin(scenario.industry, scenario.title);
       renderScenarioFinder();
       prompt.focus({ preventScroll: true });
     });
@@ -397,6 +448,7 @@ function render() {
   renderLedger();
   renderTaxonomy();
   renderDrafts();
+  renderIndustryIdeas();
   renderScenarioFinder();
 }
 
@@ -416,6 +468,7 @@ function openDraft(id, draft) {
   const { scenario, scoring, environment } = draft;
   const isIdea = draft.kind === "long_horizon";
   const isResearch = draft.generation === "research";
+  const industryIdea = provenance.industry_idea;
   const rubric = fields({ Measurement: scoring.measurement, Pass: scoring.pass,
     Fail: scoring.fail, Inconclusive: scoring.inconclusive });
   showDetail(id, draft.title,
@@ -454,6 +507,8 @@ function openDraft(id, draft) {
       node("h3", {}, "Scoring"), rubric),
     node("h3", {}, "Provenance"), fields({ Origin: isIdea ? "Ideator" : "",
       Generation: isResearch ? "AI research" : "",
+      "Industry idea": industryIdea && (industryIdea.source_url
+        ? externalLink(industryIdea.source_url, industryIdea.title) : industryIdea.title),
       Evidence: provenance.evidence_id, Type: provenance.type_id,
       Circumstances: provenance.circumstances?.map(item => item.id + " · " + item.label).join("; "),
       "Taxonomy revision": provenance.taxonomy_revision.slice(0, 8) }),
@@ -645,9 +700,32 @@ $("#extract-form").addEventListener("submit", async event => {
 });
 $("#finder-industry").addEventListener("change", () => { if (workspace) renderScenarioFinder(); });
 $("#finder-query").addEventListener("input", () => { if (workspace) renderScenarioFinder(); });
+$("#ideas-industry").addEventListener("change", () => { if (workspace) renderIndustryIdeas(); });
+$("#ideas-search").addEventListener("input", () => { if (workspace) renderIndustryIdeas(); });
+$("#industry-idea-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const control = $("button[type=submit]", form);
+  const error = $("#industry-idea-error");
+  showError(error, "");
+  control.disabled = true;
+  try {
+    const { created } = await api("/api/industry-ideas", "POST", Object.fromEntries(new FormData(form)));
+    form.reset();
+    $("#ideas-search").value = "";
+    $("#ideas-industry").value = "";
+    await loadWorkspace();
+    flash(created ? "Industry idea posted." : "This idea is already in the feed.");
+  } catch (failure) {
+    showError(error, failure.message);
+  } finally {
+    control.disabled = false;
+  }
+});
 $("#idea-mode").addEventListener("change", updateIdeaMode);
 $("#clear-scenario").addEventListener("click", () => {
   $("#idea-scenario").value = "";
+  $("#idea-feed-id").value = "";
   $("#picked-scenario").hidden = true;
   if (workspace) renderScenarioFinder();
   $("#idea-prompt").focus({ preventScroll: true });

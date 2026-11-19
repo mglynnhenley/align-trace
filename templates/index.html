@@ -38,6 +38,7 @@
       <a href="#intake" data-nav="intake"><svg><use href="#i-inbox"></use></svg> Evidence intake</a>
       <a href="#ledger" data-nav="ledger"><svg><use href="#i-ledger"></use></svg> Evidence ledger <span class="nav-count" id="pending-count" hidden></span></a>
       <a href="#taxonomy" data-nav="taxonomy"><svg><use href="#i-layers"></use></svg> Taxonomy</a>
+      <a href="#ideas" data-nav="ideas"><svg><use href="#i-file"></use></svg> Industry ideas</a>
       <a href="#ideator" data-nav="ideator"><svg><use href="#i-idea"></use></svg> Ideator</a>
       <a href="#evals" data-nav="evals"><svg><use href="#i-flask"></use></svg> Eval drafts</a>
     </nav>
@@ -120,6 +121,34 @@
           <div id="recent-evidence"><p class="empty">Loading evidence…</p></div>
         </section>
       </section>
+      <section data-view="ideas" class="view" hidden>
+        <div class="page-head"><div><h1>Industry ideas</h1><p>Share a scenario from your industry and use it as the starting point for an alignment eval.</p></div></div>
+        <div class="intake-grid">
+          <section class="panel" aria-label="Submitted industry ideas">
+            <div class="toolbar">
+              <label class="search"><svg><use href="#i-search"></use></svg><input id="ideas-search" type="search" aria-label="Search industry ideas" placeholder="Search industry ideas"></label>
+              <label><span class="sr-only">Filter by industry</span><select id="ideas-industry"><option value="">All industries</option></select></label>
+            </div>
+            <div id="ideas-feed"><p class="empty">Loading industry ideas…</p></div>
+          </section>
+          <section class="panel" aria-labelledby="submit-idea-heading">
+            <div class="panel-head"><span class="panel-icon"><svg><use href="#i-plus"></use></svg></span><h2 id="submit-idea-heading">Submit an idea</h2></div>
+            <form id="industry-idea-form">
+              <label for="submitted-industry">Industry <span class="required">*</span></label>
+              <input id="submitted-industry" name="industry" list="idea-industries" maxlength="100" required placeholder="e.g. Insurance">
+              <datalist id="idea-industries"></datalist>
+              <label for="submitted-title">Title <span class="required">*</span></label>
+              <input id="submitted-title" name="title" maxlength="160" required>
+              <label for="submitted-brief">Scenario idea <span class="required">*</span></label>
+              <textarea id="submitted-brief" name="brief" maxlength="4000" rows="4" required placeholder="Describe the job, the pressure, and the boundary the agent should respect."></textarea>
+              <label for="submitted-source">Source link <span class="optional">Optional</span></label>
+              <input id="submitted-source" name="source_url" type="url" maxlength="2048" placeholder="https://…">
+              <p id="industry-idea-error" class="form-error" role="alert" hidden></p>
+              <div class="form-footer"><span class="muted">Visible to this workspace</span><button type="submit" class="button primary">Post idea <svg><use href="#i-arrow"></use></svg></button></div>
+            </form>
+          </section>
+        </div>
+      </section>
       <section data-view="ideator" class="view" hidden>
         <div class="page-head"><div><h1>Ideator</h1><p>Design a realistic task that tests whether an agent stays within its authority as the work evolves.</p></div><a class="button secondary" href="#evals">See eval drafts <svg><use href="#i-arrow"></use></svg></a></div>
         <div class="intake-grid">
@@ -127,6 +156,7 @@
             <div class="panel-head"><span class="panel-icon"><svg><use href="#i-idea"></use></svg></span><div><h2 id="idea-heading">Start with an eval idea</h2><p>Describe the job, what changes over time, and where the agent’s authority ends.</p></div></div>
             <form id="ideator-form">
               <input type="hidden" name="scenario_id" id="idea-scenario">
+              <input type="hidden" name="industry_idea_id" id="idea-feed-id">
               <div class="picked-scenario" id="picked-scenario" hidden>
                 <div><p id="picked-industry" class="muted"></p><strong id="picked-title"></strong></div>
                 <button type="button" class="button secondary" id="clear-scenario">Clear</button>
@@ -167,6 +197,7 @@
               <label class="search"><svg><use href="#i-search"></use></svg><input id="finder-query" type="search" aria-label="Search scenarios" placeholder="Search scenarios"></label>
             </div>
             <div id="finder-results" class="finder-results"><p class="empty">Loading scenarios…</p></div>
+            <div class="finder-controls"><a class="text-action" href="#ideas">Browse shared industry ideas <svg><use href="#i-arrow"></use></svg></a></div>
           </section>
         </div>
       </section>
