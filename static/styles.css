@@ -240,6 +240,10 @@ dialog::backdrop { background: var(--backdrop); }
 .idea-card-sources { margin-top: 8px; }
 .idea-card-sources summary { cursor: pointer; color: var(--accent); }
 .idea-card-sources > p { margin-top: 6px; }
+.idea-provenance { margin: 0 0 12px; }
+.follow-up-question { margin-bottom: 10px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.explore-form { margin-top: 10px; }
+.explore-form textarea { margin: 6px 0 8px; }
 .sketch-systems { margin-top: 12px; }
 .sketch-systems h4 { margin: 0 0 6px; font-size: 13px; }
 .system-list { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }

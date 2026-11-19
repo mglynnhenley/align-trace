@@ -333,6 +333,45 @@ def ideate():
     return jsonify(result), 201 if result["created"] else 200
 
 
+@app.post("/api/drafts/<draft_id>/explore")
+def explore_task(draft_id):
+    data = payload()
+    question = text_field(data, "question", 4_000, required=True)
+    index = data.get("card_index")
+    row = db().execute("SELECT data, catalog_version FROM drafts WHERE id=?", (draft_id,)).fetchone()
+    if row is None:
+        abort(404, description="Saved entry not found.")
+    draft = json.loads(row["data"])
+    cards = draft.get("idea_cards", [])
+    if type(index) is not int or not 0 <= index < len(cards):
+        abort(400, description="Choose a task card to explore.")
+    version = row["catalog_version"]
+    card = cards[index]
+    base = {
+        **draft,
+        "title": "Follow-up · " + card["title"],
+        "scenario": {"author_brief": question},
+        "provenance": {**draft["provenance"], "prompt": question,
+                       "parent_card": {"draft_id": draft_id, "card_index": index}},
+    }
+    sources = draft["provenance"].get("source_urls", [])
+    branch = generate_research(research.run_ideas, base, store.catalog_at(db(), version), sources, parent_card=card)
+    result = persist_ideation_draft(branch, version)
+    return jsonify(result), 201 if result["created"] else 200
+
+
+@app.get("/api/drafts/<draft_id>/evidence")
+def draft_workbook_evidence(draft_id):
+    row = db().execute("SELECT evidence_id, catalog_version FROM drafts WHERE id=?", (draft_id,)).fetchone()
+    if row and row["evidence_id"]:
+        catalog = store.catalog_at(db(), row["catalog_version"])
+        finding = next((item for item in catalog["evidence"] if item["Evidence ID"] == row["evidence_id"]), None)
+        if finding:
+            source = next((item for item in catalog["sources"] if item["Source ID"] == finding["Source ID"]), None)
+            return jsonify(record=finding, source=source)
+    abort(404, description="No workbook finding is linked to this saved entry.")
+
+
 def task_mining_seed(data, catalog, version, type_id):
     circumstance_id = text_field(data, "circumstance_id", 32)
     evidence_id = text_field(data, "evidence_id", 32)
@@ -411,8 +450,6 @@ def create_ideation_draft(data):
     if idea:
         draft["provenance"]["industry_idea"] = {key: idea[key] for key in ("id", "title", "source_url")}
     if mode != "template":
-        if not research.available():
-            abort(503, description="AI research needs a configured model provider.")
         raw_urls = (idea["source_url"] if idea and "source_urls" not in data
                     else text_field(data, "source_urls", 4_100))
         sources = [line.strip() for line in raw_urls.splitlines() if line.strip()]
@@ -422,11 +459,21 @@ def create_ideation_draft(data):
             sources = list(dict.fromkeys(extract.normalize_url(source) for source in sources))
         except ValueError as error:
             abort(400, description=str(error))
-        try:
-            generate = research.run_ideas if mode == "ideas" else research.run
-            draft = generate(draft, catalog, sources)
-        except research.ResearchError as error:
-            abort(502, description=str(error))
+        generate = research.run_ideas if mode == "ideas" else research.run
+        draft = generate_research(generate, draft, catalog, sources)
+    return persist_ideation_draft(draft, version)
+
+
+def generate_research(generate, draft, catalog, sources, **options):
+    if not research.available():
+        abort(503, description="AI research needs a configured model provider.")
+    try:
+        return generate(draft, catalog, sources, **options)
+    except research.ResearchError as error:
+        abort(502, description=str(error))
+
+
+def persist_ideation_draft(draft, version):
     with db():
         db().execute("BEGIN IMMEDIATE")
         draft_id, created = save_draft(draft, draft["provenance"]["evidence_id"] or "", version)

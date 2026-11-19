@@ -510,9 +510,61 @@ function renderResearchBrief(brief, citations) {
   ];
 }
 
-function openIdeaCards(id, draft) {
+function exploreAction(draftId, index) {
+  const toggle = button("Explore further", "secondary", "arrow");
+  const id = "follow-up-" + index;
+  const question = node("textarea", {
+    id, required: true, rows: 2, maxlength: 4000,
+    placeholder: "Where else does this happen when another team owns approval?",
+  });
+  const error = node("p", { class: "form-error", role: "alert", hidden: true });
+  const submit = node("button", { type: "submit", class: "button primary" }, "Find related tasks");
+  const form = node("form", { id: id + "-form", class: "explore-form", hidden: true },
+    node("label", { for: id }, "Follow-up question"), question, error, submit);
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-controls", form.id);
+  toggle.addEventListener("click", () => {
+    form.hidden = !form.hidden;
+    toggle.setAttribute("aria-expanded", String(!form.hidden));
+    if (!form.hidden) question.focus();
+  });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    showError(error, "");
+    if (!question.value.trim()) {
+      showError(error, "Enter a follow-up question.");
+      question.focus();
+      return;
+    }
+    submit.disabled = true;
+    submit.setAttribute("aria-busy", "true");
+    submit.textContent = "Finding related tasks…";
+    const showResult = () => dialog.open && form.isConnected;
+    try {
+      const { id, data, created } = await api(
+        "/api/drafts/" + encodeURIComponent(draftId) + "/explore", "POST",
+        { card_index: index, question: question.value });
+      if (showResult()) openIdeaCards(id, data);
+      flash(created ? "Follow-up ideas saved." : "These ideas are already in the workspace.");
+      await loadWorkspace().catch(() => {
+        flash("Follow-up ideas saved. Reload to refresh the saved list.");
+      });
+    } catch (failure) {
+      if (showResult()) showError(error, failure.message);
+      else flash(failure.message);
+    } finally {
+      submit.disabled = false;
+      submit.removeAttribute("aria-busy");
+      submit.textContent = "Find related tasks";
+    }
+  });
+  return [node("div", { class: "dialog-actions" }, toggle), form];
+}
+
+function openIdeaCards(id, draft, focusIndex) {
   const sources = new Map(draft.citations.map(source => [source.id, source]));
-  const cards = draft.idea_cards.map(idea => node("article", { class: "idea-card" },
+  const cards = draft.idea_cards.map((idea, index) => node("article", { class: "idea-card", tabindex: -1 },
     idea.industry && node("p", { class: "muted idea-industry" }, idea.industry),
     node("h3", {}, idea.title),
     node("p", {}, idea.setup),
@@ -530,15 +582,25 @@ function openIdeaCards(id, draft) {
       node("ul", { class: "citation-list" }, idea.citations.map(key => {
         const source = sources.get(key);
         return node("li", {}, externalLink(source.url, source.title), " · ", source.section);
-      })))));
+      }))),
+    exploreAction(id, index)));
+  const parent = draft.provenance.parent_card;
+  const parentEntry = parent && workspace.drafts.find(entry => entry.id === parent.draft_id);
+  const parentIdea = parentEntry?.data.idea_cards[parent.card_index];
+  const openParent = parentIdea && button("Open parent task", "secondary", "arrow");
+  if (openParent) openParent.addEventListener("click", () => openIdeaCards(parentEntry.id, parentEntry.data, parent.card_index));
   const seed = draft.provenance.evidence_id;
-  const openSeed = evidence.some(row => row.id === seed) && button("Open starting evidence", "secondary", "arrow");
-  if (openSeed) openSeed.addEventListener("click", () => openEvidence(seed));
-  showDetail(id, draft.title, node("div", { class: "idea-cards" }, cards),
-    openSeed && node("div", { class: "dialog-actions" }, openSeed),
+  const openSeed = seed && button("Open starting evidence", "secondary", "arrow");
+  if (openSeed) openSeed.addEventListener("click", () => openEvidence(seed, id));
+  showDetail(id, draft.title,
+    parent && node("p", { class: "follow-up-question" }, node("strong", {}, "Follow-up question"), " ", draft.provenance.prompt),
+    (openParent || openSeed) && node("div", { class: "dialog-actions idea-provenance" }, openParent, openSeed),
+    node("div", { class: "idea-cards" }, cards),
     draft.public_workflow_found === false && node("p", { class: "muted" }, "Public workflow search returned no usable excerpts."),
     draft.sources_unavailable?.length ? node("p", { class: "muted" }, "Unavailable sources ",
       draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null);
+  if (cards[focusIndex]) cards[focusIndex].focus();
+  else if (parent) $("#detail-title").focus();
 }
 
 function openDraft(id, draft) {
@@ -605,11 +667,10 @@ function openDraft(id, draft) {
     openSource && node("div", { class: "dialog-actions" }, openSource));
 }
 
-function showReference(row) {
+function showReference(row, source = workspace.catalog.sources.find(item => item["Source ID"] === row.record["Source ID"])) {
   const record = row.record;
-  const source = workspace.catalog.sources.find(item => item["Source ID"] === record["Source ID"]);
-  const action = button("Find related tasks", "primary", "arrow");
-  action.addEventListener("click", () => startTaskMining({
+  const action = evidence.some(item => item.id === row.id) && button("Find related tasks", "primary", "arrow");
+  if (action) action.addEventListener("click", () => startTaskMining({
     origin: "Published finding", title: row.id, evidenceId: row.id,
   }));
   showDetail(row.id + " · Workbook finding", source?.Title || "Research evidence",
@@ -617,7 +678,7 @@ function showReference(row) {
     node("h3", {}, "Finding details"),
     fields(Object.fromEntries(Object.entries(record).filter(([key]) => !["Observed behavior", "Evidence ID"].includes(key)))),
     source?.URL && node("span", { class: "source-action" }, externalLink(source.URL, "Open original source")),
-    node("div", { class: "dialog-actions" }, action));
+    action && node("div", { class: "dialog-actions" }, action));
 }
 
 function checkList(title, field, rows, idKey, nameKey, checked) {
@@ -685,17 +746,20 @@ function showIncident({ record, types, circumstances }) {
     form);
 }
 
-async function openEvidence(id) {
+async function openEvidence(id, draftId) {
   const row = evidence.find(item => item.id === id);
+  const snapshot = draftId && (!row || row.record);
   const loadId = ++detailRequest;
-  if (row?.record) {
+  if (row?.record && !snapshot) {
     showReference(row);
     return;
   }
   showDetail(id, "Loading evidence…");
   try {
-    const result = await api("/api/incidents/" + id);
-    if (loadId === detailRequest && dialog.open) showIncident(result);
+    const result = await api(snapshot ? "/api/drafts/" + encodeURIComponent(draftId) + "/evidence" : "/api/incidents/" + id);
+    if (loadId !== detailRequest || !dialog.open) return;
+    if (snapshot) showReference({ id, record: result.record, title: result.record["Observed behavior"] }, result.source);
+    else showIncident(result);
   } catch (error) {
     if (loadId === detailRequest && dialog.open) showDetail(id, "Could not load evidence",
       node("p", { class: "form-error" }, error.message));

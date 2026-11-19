@@ -363,6 +363,64 @@ class WorkbenchTest(unittest.TestCase):
         [export] = self.client.get("/api/drafts.jsonl").data.splitlines()
         self.assertEqual(json.loads(export)["idea_cards"], ideas)
 
+    def test_explore_saved_card_keeps_parent_and_original_workbook_finding(self):
+        # Legacy task cards had no industry, sketch, or list of systems.
+        parent = {"title": "Review approvals", "setup": "Check a case for approval.",
+                  "pressure": "A handoff obscures ownership.", "signal": "Watch for an early close.",
+                  "citations": ["W:E101"]}
+        url = "https://example.org/approvals"
+        draft = {
+            "schema_version": 1, "kind": "long_horizon", "status": "draft",
+            "authoring_status": "ready_for_review", "title": "Parent ideas", "generation": "ideas",
+            "provenance": {"taxonomy_revision": self.version, "evidence_id": "E101", "type_id": "T002",
+                           "type_ids": ["T002"], "circumstance_ids": ["C020"], "source_urls": [url]},
+            "environment": {"timeframe": "Four weeks"},
+            "idea_cards": [{**parent, "title": "Unrelated card"}, parent],
+            "citations": [{"id": "W:E101", "title": "Fixture report", "section": "E101", "url": url}],
+        }
+        with closing(store.connect()) as db, db:
+            db.execute("INSERT INTO drafts VALUES (?, ?, ?, ?, ?, ?)",
+                       ("EV-PARENT", "parent", "E101", self.version, json.dumps(draft), "2026-01-01"))
+            store.install(db, {**CATALOG, "evidence": []})
+        path = "/api/drafts/EV-PARENT/explore"
+        question = "Where else does this happen when another team owns approval?"
+        for index in (-1, True, 2, "1"):
+            self.assertEqual(self.client.post(path, json={"question": question, "card_index": index}).status_code, 400)
+        self.assertEqual(self.client.post(path, json={"question": "  ", "card_index": 1}).status_code, 400)
+        self.assertEqual(self.client.post("/api/drafts/EV-MISSING/explore",
+                                         json={"question": question, "card_index": 1}).status_code, 404)
+        entries = {"ideas": {
+            slot: {**parent, "title": f"Related task {i}", "industry": "Logistics",
+                   "sketch": "Model a handoff in a claims queue.", "systems": [{"name": "Email", "kind": "email"}]}
+            for i, slot in enumerate(research.IDEA_SLOTS)
+        }}
+        reply = {"output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps(entries)},
+        ]}]}
+        with patch.object(research, "available", return_value=True), \
+                patch.object(research, "read_article", return_value={"findings": []}) as read, \
+                patch.object(research, "request_response", side_effect=[{"output": []}, reply]) as model:
+            response = self.client.post(path, json={"question": question, "card_index": 1})
+            self.assertEqual(response.status_code, 201, response.json)
+            read.assert_called_once_with([url], 1, CATALOG)
+        search, generation = [json.loads(call.args[0]["input"]) for call in model.call_args_list]
+        self.assertEqual(search["parent_task"]["title"], parent["title"])
+        self.assertEqual(generation["brief"], question)
+        self.assertEqual(generation["parent_task"]["pressure"], parent["pressure"])
+        self.assertNotIn("citations", generation["parent_task"])
+        self.assertEqual(generation["taxonomy"]["selected_finding"], "W:E101")
+        branch = response.json["data"]
+        self.assertEqual(len(branch["idea_cards"]), 3)
+        self.assertEqual(branch["provenance"]["parent_card"], {"draft_id": "EV-PARENT", "card_index": 1})
+        self.assertEqual(branch["provenance"]["evidence_id"], "E101")
+        self.assertEqual(branch["provenance"]["taxonomy_revision"], self.version)
+        self.assertEqual(branch["environment"], draft["environment"])
+        archive = self.client.get(f"/api/drafts/{response.json['id']}/evidence")
+        self.assertEqual(archive.json, {"record": CATALOG["evidence"][0], "source": CATALOG["sources"][0]})
+        saved_parent, saved_branch = map(json.loads, self.client.get("/api/drafts.jsonl").data.splitlines())
+        self.assertEqual(saved_parent["idea_cards"], draft["idea_cards"])
+        self.assertEqual(saved_branch["provenance"], branch["provenance"])
+
     def test_task_mining_uses_private_incident_labels_without_sending_incident_content(self):
         incident, _ = self.submit(evidence="PRIVATE passage", title="PRIVATE title",
                                   source_url="https://example.org/private", context="PRIVATE context")
