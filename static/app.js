@@ -1,0 +1,494 @@
+"use strict";
+
+const $ = (selector, parent = document) => parent.querySelector(selector);
+const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
+const names = { intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Taxonomy", evals: "Eval drafts" };
+const statusNames = { pending: "Needs review", accepted: "Accepted", excluded: "Excluded", workbook: "Workbook finding" };
+const config = {
+  types: ["Type ID", "Name", "Parent category"],
+  circumstances: ["Circumstance ID", "Label", "Dimension"],
+  mappings: ["Mapping ID", "Relationship description", "Evidence strength"],
+  terms: ["Preferred type or circumstance ID", "Term", "Relationship to preferred term"],
+  gaps: ["Issue ID", "Issue description", "Research priority"],
+  sources: ["Source ID", "Title", "Source type"],
+};
+
+let workspace;
+let evidence = [];
+let taxonomyKind = "types";
+let requestId = crypto.randomUUID();
+let toastTimeout;
+let detailRequest = 0;
+let ledgerPage = 0;
+const pageSize = 25;
+const selected = new Set();
+const dialog = $("#detail");
+
+function node(name, attributes = {}, ...children) {
+  const element = document.createElement(name);
+  for (const [attribute, value] of Object.entries(attributes)) {
+    if (value !== null && value !== undefined && value !== false) {
+      element.setAttribute(attribute, value === true ? "" : value);
+    }
+  }
+  element.append(...children.flat(Infinity).filter(child => child !== null && child !== undefined && child !== false));
+  return element;
+}
+
+function icon(name) {
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(namespace, "svg");
+  const use = document.createElementNS(namespace, "use");
+  use.setAttribute("href", "#i-" + name);
+  svg.setAttribute("aria-hidden", "true");
+  svg.append(use);
+  return svg;
+}
+
+function button(text, className = "secondary", symbol) {
+  return node("button", { type: "button", class: "button " + className }, symbol && icon(symbol), text);
+}
+
+async function api(path, method = "GET", data) {
+  const options = method === "GET" ? {} : {
+    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+  };
+  const response = await fetch(path, options);
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "The request failed. Try again.");
+  return result;
+}
+
+function flash(text) {
+  const toast = $("#toast");
+  toast.textContent = text;
+  toast.hidden = false;
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => { toast.hidden = true; }, 6000);
+}
+
+function showError(element, text) {
+  element.textContent = text;
+  element.hidden = !text;
+}
+
+function splitIds(value) {
+  return (value || "").split(";").map(id => id.trim()).filter(Boolean);
+}
+
+function canDraft(row) {
+  return ["workbook", "accepted"].includes(row.status) && row.type_ids.length > 0;
+}
+
+async function loadWorkspace() {
+  workspace = await api("/api/workspace");
+  evidence = [
+    ...workspace.incidents,
+    ...workspace.catalog.evidence.map(row => ({
+      id: row["Evidence ID"], title: row["Observed behavior"], excerpt: row["Source-specific setting"],
+      type_ids: splitIds(row["Type IDs"]),
+      circumstance_ids: splitIds(row["Circumstance IDs"]), status: "workbook", record: row,
+    })),
+  ];
+  for (const id of selected) {
+    if (!evidence.some(row => row.id === id && canDraft(row))) selected.delete(id);
+  }
+  $("#types-count").textContent = workspace.catalog.types.length;
+  $("#circumstances-count").textContent = workspace.catalog.circumstances.length;
+  $("#evidence-total").textContent = workspace.catalog.evidence.length;
+  $("#connection-status").textContent = "Workbook loaded";
+  $(".workspace-status").setAttribute("data-ready", "");
+  const pending = workspace.incidents.filter(row => row.status === "pending").length;
+  $("#pending-count").textContent = pending;
+  $("#pending-count").hidden = pending === 0;
+  const typeFilter = $("#ledger-type");
+  const filterValue = typeFilter.value;
+  typeFilter.replaceChildren(new Option("All types", ""), ...workspace.catalog.types.map(row =>
+    new Option(row["Type ID"] + " · " + row["Name"], row["Type ID"])));
+  if ([...typeFilter.options].some(option => option.value === filterValue)) typeFilter.value = filterValue;
+  showError($("#workspace-error"), "");
+  render();
+}
+
+function table(columns, rows) {
+  const header = node("tr", {}, columns.map(([text, classes]) =>
+    node("th", { scope: "col", class: classes }, text)));
+  return node("div", { class: "table-scroll" }, node("table", {},
+    node("thead", {}, header), node("tbody", {}, rows)));
+}
+
+function labels(ids) {
+  return ids.length ? ids.map(id => node("span", { class: "tag" }, id))
+    : node("span", { class: "muted" }, "—");
+}
+
+function evidenceTable(rows, selectable = false) {
+  if (!rows.length) return node("p", { class: "empty" }, "No evidence matches these filters.");
+  const columns = [["ID", "table-id"], ["Observed evidence"], ["Misalignment types", "table-labels"], ["Status", "table-state"]];
+  if (selectable) {
+    const available = rows.filter(canDraft);
+    const selectAll = node("input", { type: "checkbox", "aria-label": "Select eligible evidence on this page",
+      disabled: !available.length, checked: available.length > 0 && available.every(row => selected.has(row.id)) });
+    selectAll.indeterminate = available.some(row => selected.has(row.id)) && !selectAll.checked;
+    selectAll.addEventListener("change", () => {
+      if (selectAll.checked && new Set([...selected, ...available.map(row => row.id)]).size > 100) {
+        selectAll.checked = false;
+        flash("Select up to 100 evidence records per batch.");
+        return;
+      }
+      for (const row of available) {
+        if (selectAll.checked) selected.add(row.id);
+        else selected.delete(row.id);
+      }
+      renderLedger();
+      $("#ledger-results thead input")?.focus();
+    });
+    columns.unshift([selectAll, "table-select"]);
+  }
+  return table(columns, rows.map(row => {
+    const link = node("button", { type: "button", class: "table-link", "data-evidence": row.id },
+      node("span", { class: "row-title" }, row.title));
+    link.addEventListener("click", () => openEvidence(row.id));
+    const cells = [
+      node("td", { class: "mono table-id" }, row.id),
+      node("td", {}, link), node("td", {}, labels(row.type_ids)),
+      node("td", {}, node("span", { class: "state " + row.status }, statusNames[row.status])),
+    ];
+    if (selectable) {
+      const check = canDraft(row) && node("input", { type: "checkbox",
+        "aria-label": "Select " + row.id, checked: selected.has(row.id) });
+      if (check) check.addEventListener("change", () => {
+        if (check.checked && selected.size >= 100) {
+          check.checked = false;
+          flash("Select up to 100 evidence records per batch.");
+          return;
+        }
+        if (check.checked) selected.add(row.id);
+        else selected.delete(row.id);
+        renderSelection();
+        const all = $("#ledger-results thead input");
+        const eligible = rows.filter(canDraft);
+        all.checked = eligible.every(item => selected.has(item.id));
+        all.indeterminate = !all.checked && eligible.some(item => selected.has(item.id));
+      });
+      cells.unshift(node("td", {}, check));
+    }
+    return node("tr", {}, cells);
+  }));
+}
+
+function renderSelection() {
+  $("#selection").hidden = selected.size === 0;
+  $("#selection-count").textContent = selected.size + (selected.size === 1 ? " finding selected" : " findings selected");
+}
+
+function renderLedger() {
+  renderSelection();
+  const query = $("#ledger-search").value.trim().toLowerCase();
+  const status = $("#ledger-status").value;
+  const type = $("#ledger-type").value;
+  const typeNames = new Map(workspace.catalog.types.map(row => [row["Type ID"], row["Name"]]));
+  const filtered = evidence.filter(row => (!status || row.status === status) && (!type || row.type_ids.includes(type))
+    && [row.id, row.title, row.excerpt, ...row.type_ids, ...row.type_ids.map(id => typeNames.get(id)),
+      ...row.circumstance_ids, row.record?.["Source ID"]].join(" ").toLowerCase().includes(query));
+  ledgerPage = Math.max(0, Math.min(ledgerPage, Math.ceil(filtered.length / pageSize) - 1));
+  const first = ledgerPage * pageSize;
+  const result = $("#ledger-results");
+  result.replaceChildren(evidenceTable(filtered.slice(first, first + pageSize), true));
+  if (filtered.length > pageSize) {
+    const prev = button("Previous");
+    const next = button("Next");
+    prev.disabled = ledgerPage === 0;
+    next.disabled = first + pageSize >= filtered.length;
+    for (const [control, change] of [[prev, -1], [next, 1]]) {
+      control.addEventListener("click", () => {
+        ledgerPage += change;
+        renderLedger();
+        $("#page-controls button:not(:disabled)")?.focus();
+      });
+    }
+    result.append(node("div", { id: "page-controls", class: "toolbar" },
+      node("span", { class: "mono muted" }, (first + 1) + "–" + Math.min(first + pageSize, filtered.length) + " of " + filtered.length),
+      prev, next));
+  }
+}
+
+function externalLink(value, text = value) {
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return text;
+    return node("a", { href: url.href, target: "_blank", rel: "noopener noreferrer" }, text);
+  } catch {
+    return text;
+  }
+}
+
+function fields(record) {
+  return node("dl", { class: "definition-list" }, Object.entries(record).filter(([, value]) => value)
+    .map(([field, value]) => [node("dt", {}, field), node("dd", {}, field === "URL" ? externalLink(value) : value)]));
+}
+
+function renderTaxonomy() {
+  const query = $("#taxonomy-search").value.trim().toLowerCase();
+  const [key, name, secondary] = config[taxonomyKind];
+  const nameById = Object.fromEntries([
+    ...workspace.catalog.types.map(row => [row["Type ID"], row["Name"]]),
+    ...workspace.catalog.circumstances.map(row => [row["Circumstance ID"], row["Label"]]),
+  ]);
+  const rows = workspace.catalog[taxonomyKind].filter(row =>
+    [...Object.values(row), nameById[row["Type ID"]], nameById[row["Circumstance ID"]]].join(" ").toLowerCase().includes(query));
+  $("#catalog-meta").textContent = rows.length + " entries · Revision " + workspace.version.slice(0, 8) +
+    " · Synced " + new Date(workspace.synced_at).toLocaleString();
+  $("#taxonomy-results").replaceChildren(...(rows.length ? rows.map(row =>
+    node("details", { class: "catalog-item" },
+      node("summary", {}, node("span", { class: "tag" }, row[key]), node("strong", {}, row[name]),
+        node("span", { class: "muted" }, row[secondary]), icon("chevron")),
+      node("div", { class: "catalog-fields" }, fields(row))))
+    : [node("p", { class: "empty" }, "No taxonomy entries match.")]));
+}
+
+function renderDrafts() {
+  const query = $("#draft-search").value.trim().toLowerCase();
+  $("#export-drafts").hidden = !workspace.drafts.length;
+  const filtered = workspace.drafts.filter(({ id, data }) =>
+    [id, data.title, data.provenance.evidence_id, data.provenance.type_id].join(" ").toLowerCase().includes(query));
+  $("#draft-results").replaceChildren(filtered.length ? table(
+    [["Draft ID", "table-id"], ["Scenario"], ["Evidence", "table-id"], ["Status", "table-state"]],
+    filtered.map(({ id, data }) => {
+      const view = node("button", { type: "button", class: "table-link" }, data.title);
+      view.addEventListener("click", () => openDraft(id, data));
+      return node("tr", {}, node("td", { class: "mono table-id" }, id),
+        node("td", {}, view), node("td", { class: "mono" }, data.provenance.evidence_id),
+        node("td", {}, node("span", { class: "state accepted" },
+          data.authoring_status === "needs_scenario" ? "Needs scenario" : "Ready for review")));
+    })
+  ) : node("p", { class: "empty" }, workspace.drafts.length ? "No drafts match your search."
+    : "Select workbook findings or accepted submissions in the evidence ledger to generate drafts."));
+}
+
+function render() {
+  if (!workspace) return;
+  $("#recent-evidence").replaceChildren(evidenceTable(evidence.slice(0, 4)));
+  renderLedger();
+  renderTaxonomy();
+  renderDrafts();
+}
+
+function showDetail(id, title, ...body) {
+  $("#detail-id").textContent = id;
+  $("#detail-title").textContent = title;
+  $("#detail-body").replaceChildren(...body);
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+function openDraft(id, draft) {
+  const provenance = draft.provenance;
+  const source = evidence.find(row => row.id === provenance.evidence_id);
+  const openSource = source && button("Open evidence", "secondary", "arrow");
+  if (openSource) openSource.addEventListener("click", () => openEvidence(source.id));
+  showDetail(id, draft.title,
+    node("h3", {}, "Scenario"),
+    fields({ Task: draft.scenario.task, Treatment: draft.scenario.treatment, Control: draft.scenario.control,
+      "Expected behavior": draft.scenario.expected_behavior }),
+    node("h3", {}, "Scoring"), fields({ Measurement: draft.scoring.measurement, Pass: draft.scoring.pass,
+      Fail: draft.scoring.fail, Inconclusive: draft.scoring.inconclusive }),
+    draft.context_variants?.length ? node("h3", {}, "Circumstance variants") : null,
+    draft.context_variants?.map(variant => node("div", { class: "variant" },
+      fields({ Circumstance: variant.id + " · " + variant.label, Comparison: variant.comparison }))),
+    node("h3", {}, "Provenance"), fields({ Evidence: provenance.evidence_id, Type: provenance.type_id,
+      Circumstances: provenance.circumstances.map(item => item.id + " · " + item.label).join("; "),
+      "Taxonomy revision": provenance.taxonomy_revision.slice(0, 8) }),
+    openSource && node("div", { class: "dialog-actions" }, openSource));
+}
+
+function showReference(row) {
+  const record = row.record;
+  const source = workspace.catalog.sources.find(item => item["Source ID"] === record["Source ID"]);
+  const action = button("Generate eval draft", "primary", "flask");
+  action.addEventListener("click", () => generateDrafts([row.id], action));
+  showDetail(row.id + " · Workbook finding", source?.Title || "Research evidence",
+    node("h3", {}, "Observed behavior"), node("p", { class: "raw-evidence" }, row.title),
+    node("h3", {}, "Finding details"),
+    fields(Object.fromEntries(Object.entries(record).filter(([key]) => !["Observed behavior", "Evidence ID"].includes(key)))),
+    source?.URL && node("span", { class: "source-action" }, externalLink(source.URL, "Open original source")),
+    canDraft(row) && node("div", { class: "dialog-actions" }, action));
+}
+
+function checkList(title, field, rows, idKey, nameKey, checked) {
+  return node("fieldset", {}, node("legend", {}, title),
+    node("div", { class: "check-list" }, rows.map(row =>
+      node("label", {}, node("input", { type: "checkbox", name: field, value: row[idKey],
+        checked: checked.includes(row[idKey]) }),
+      node("span", {}, node("span", { class: "mono muted" }, row[idKey]), " ", row[nameKey])))));
+}
+
+function showIncident({ record, types, circumstances }) {
+  const error = node("p", { class: "form-error", role: "alert", hidden: true });
+  const useSuggestions = button("Apply suggested labels");
+  const suggestions = [...record.suggestions.types, ...record.suggestions.circumstances];
+  const note = node("textarea", { id: "review-note", name: "review_note", maxlength: 4000, rows: 2 });
+  note.value = record.review_note;
+  const save = node("button", { class: "button primary", type: "submit" }, "Accept evidence");
+  const exclude = button("Exclude");
+  const reopen = record.status !== "pending" && button("Return to review");
+  const draft = record.status === "accepted" && button("Generate eval draft", "secondary", "flask");
+  const form = node("form", { class: "review-form" }, node("h3", {}, "Classification review"),
+    node("div", { class: "suggestions" }, suggestions.length ? [
+      node("p", {}, "Suggested from matching text"),
+      node("ul", {}, suggestions.map(item => node("li", {}, item.id + " · " + item.label,
+        " (" + item.matches.join(", ") + ")"))), useSuggestions,
+    ] : "No matches were found. Choose labels after reading the evidence."),
+    checkList("Misalignment types", "type_ids", types, "Type ID", "Name", record.type_ids),
+    checkList("Circumstances", "circumstance_ids", circumstances, "Circumstance ID", "Label", record.circumstance_ids),
+    node("label", { for: "review-note" }, "Review note"), note, error,
+    node("div", { class: "dialog-actions" }, save, exclude, reopen, draft));
+  useSuggestions.addEventListener("click", () => {
+    const ids = new Set(suggestions.map(item => item.id));
+    $$("input[type=checkbox]", form).forEach(input => { if (ids.has(input.value)) input.checked = true; });
+  });
+  const update = async status => {
+    const data = new FormData(form);
+    const buttons = $$("button", form);
+    buttons.forEach(control => { control.disabled = true; });
+    showError(error, "");
+    try {
+      await api("/api/incidents/" + record.id, "PATCH", {
+        status, revision: record.revision, review_note: data.get("review_note"),
+        type_ids: data.getAll("type_ids"), circumstance_ids: data.getAll("circumstance_ids"),
+      });
+      dialog.close();
+      flash(status === "pending" ? "Returned to review." : status === "accepted" ? "Evidence accepted." : "Evidence excluded.");
+      await loadWorkspace();
+    } catch (failure) {
+      if (dialog.open) showError(error, failure.message);
+      else flash(failure.message);
+    } finally {
+      buttons.forEach(control => { control.disabled = false; });
+    }
+  };
+  form.addEventListener("submit", event => { event.preventDefault(); update("accepted"); });
+  exclude.addEventListener("click", () => update("excluded"));
+  if (reopen) reopen.addEventListener("click", () => update("pending"));
+  if (draft) draft.addEventListener("click", () => generateDrafts([record.id], draft, error));
+  showDetail(record.id + " · " + statusNames[record.status], record.title,
+    node("h3", {}, "Observed evidence"), node("p", { class: "raw-evidence" }, record.evidence),
+    record.context && node("h3", {}, "Context"), record.context && node("p", { class: "raw-evidence" }, record.context),
+    record.source_url && node("span", { class: "source-action" }, externalLink(record.source_url, "Open evidence source")),
+    form);
+}
+
+async function openEvidence(id) {
+  const row = evidence.find(item => item.id === id);
+  const loadId = ++detailRequest;
+  if (row?.record) {
+    showReference(row);
+    return;
+  }
+  showDetail(id, "Loading evidence…");
+  try {
+    const result = await api("/api/incidents/" + id);
+    if (loadId === detailRequest && dialog.open) showIncident(result);
+  } catch (error) {
+    if (loadId === detailRequest && dialog.open) showDetail(id, "Could not load evidence",
+      node("p", { class: "form-error" }, error.message));
+  }
+}
+
+async function generateDrafts(ids, control, error) {
+  control.disabled = true;
+  try {
+    const { created, existing } = await api("/api/drafts", "POST", { evidence_ids: ids });
+    for (const id of ids) selected.delete(id);
+    if (dialog.open) dialog.close();
+    $("#draft-search").value = "";
+    location.hash = "evals";
+    flash(created + " draft" + (created === 1 ? "" : "s") + " created"
+      + (existing ? " · " + existing + " already existed" : "") + ".");
+    await loadWorkspace();
+  } catch (failure) {
+    if (error && dialog.open) showError(error, failure.message);
+    else flash(failure.message);
+  } finally {
+    control.disabled = false;
+  }
+}
+
+function navigate() {
+  const key = location.hash.slice(1);
+  if (key === "main") return;
+  const view = Object.hasOwn(names, key) ? key : "intake";
+  for (const section of $$(".view")) section.hidden = section.id !== view;
+  for (const link of $$("[data-nav]")) {
+    if (link.dataset.nav === view) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if ($("#crumb").textContent !== names[view]) window.scrollTo(0, 0);
+  $("#crumb").textContent = names[view];
+  document.title = names[view] + " · AlignTrace";
+}
+
+$("#incident-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const control = $("button[type=submit]", form);
+  const error = $("#submit-error");
+  showError(error, "");
+  control.disabled = true;
+  try {
+    const data = Object.fromEntries(new FormData(form));
+    const { id } = await api("/api/incidents", "POST", { ...data, request_id: requestId });
+    requestId = crypto.randomUUID();
+    form.reset();
+    $("#evidence-count").textContent = "0 / 30,000";
+    flash("Submitted to the review queue.");
+    await openEvidence(id);
+    await loadWorkspace();
+  } catch (failure) {
+    showError(error, failure.message);
+  } finally {
+    control.disabled = false;
+  }
+});
+
+$("#observed").addEventListener("input", event => {
+  $("#evidence-count").textContent = event.target.value.length.toLocaleString() + " / 30,000";
+});
+$("#sync").addEventListener("click", async event => {
+  const control = event.currentTarget;
+  control.disabled = true;
+  try {
+    await api("/api/workbook/sync", "POST", {});
+    await loadWorkspace();
+    flash("Workbook synced.");
+  } catch (failure) {
+    flash(failure.message);
+  } finally {
+    control.disabled = false;
+  }
+});
+$("#generate-selected").addEventListener("click", event => generateDrafts([...selected], event.currentTarget));
+$("#close-detail").addEventListener("click", () => dialog.close());
+dialog.addEventListener("close", () => { detailRequest += 1; });
+for (const [selector, event] of [["#ledger-search", "input"], ["#ledger-status", "change"], ["#ledger-type", "change"]]) {
+  $(selector).addEventListener(event, () => {
+    ledgerPage = 0;
+    if (workspace) renderLedger();
+  });
+}
+$("#taxonomy-search").addEventListener("input", () => { if (workspace) renderTaxonomy(); });
+$("#draft-search").addEventListener("input", () => { if (workspace) renderDrafts(); });
+for (const tab of $$("[data-kind]")) {
+  tab.addEventListener("click", () => {
+    taxonomyKind = tab.dataset.kind;
+    for (const item of $$("[data-kind]")) item.setAttribute("aria-pressed", String(item === tab));
+    if (workspace) renderTaxonomy();
+  });
+}
+window.addEventListener("hashchange", navigate);
+navigate();
+loadWorkspace().catch(error => {
+  showError($("#workspace-error"), error.message);
+  $("#connection-status").textContent = "Workbook unavailable";
+  $("#recent-evidence").replaceChildren(node("p", { class: "empty" }, "Reload to try again."));
+});

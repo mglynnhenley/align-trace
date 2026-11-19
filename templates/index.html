@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1c1a">
+  <title>AlignTrace · Evidence workspace</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol viewBox="0 0 24 24" id="i-mark"><path d="M4 17.5 12 4l8 13.5M7.5 17.5h9M9.5 13.5h5"/><circle cx="12" cy="4" r="1.6"/><circle cx="4" cy="17.5" r="1.6"/><circle cx="20" cy="17.5" r="1.6"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-inbox"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 13h5l1.5 2h3l1.5-2h5M12 7v5m-2-2 2 2 2-2"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-layers"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-ledger"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-flask"><path d="M9 3h6m-5 0v6l-5 8a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-8V3M8 14h8"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-arrow"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-external"><path d="M13 5h6v6m0-6-8 8m-1-8H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-plus"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-file"><path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9Zm0 0v6h6"/> <path d="M8 13h8m-8 4h6"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-refresh"><path d="M20 10a8 8 0 0 0-14-4L4 8m0-5v5h5m-5 6a8 8 0 0 0 14 4l2-2m0 5v-5h-5"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-search"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-down"><path d="M12 4v11m-4-4 4 4 4-4M5 17v3h14v-3"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-close"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-chevron"><path d="m9 6 6 6-6 6"/></symbol>
+</svg>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="#intake">
+      <span class="brand-mark"><svg><use href="#i-mark"></use></svg></span>
+      <span>AlignTrace <small>Sonata Labs</small></span>
+    </a>
+    <nav aria-label="Workspace">
+      <span class="nav-label">Workspace</span>
+      <a href="#intake" data-nav="intake"><svg><use href="#i-inbox"></use></svg> Evidence intake</a>
+      <a href="#ledger" data-nav="ledger"><svg><use href="#i-ledger"></use></svg> Evidence ledger <span class="nav-count" id="pending-count" hidden></span></a>
+      <a href="#taxonomy" data-nav="taxonomy"><svg><use href="#i-layers"></use></svg> Taxonomy</a>
+      <a href="#evals" data-nav="evals"><svg><use href="#i-flask"></use></svg> Eval drafts</a>
+    </nav>
+    <div class="sidebar-footer">
+      <a href="{{ workbook_url }}/edit" target="_blank" rel="noopener noreferrer">Source workbook <svg><use href="#i-external"></use></svg></a>
+      <a href="https://app.devin.ai/sessions/75298936e8eb4fc795a91f181d92df51" target="_blank" rel="noopener noreferrer">Request changes <svg><use href="#i-external"></use></svg></a>
+    </div>
+  </aside>
+  <div class="page">
+    <header class="topbar">
+      <div class="breadcrumb"><span>Workspace</span><svg><use href="#i-chevron"></use></svg><strong id="crumb">Evidence intake</strong></div>
+      <a class="top-link" href="{{ workbook_url }}/edit" target="_blank" rel="noopener noreferrer"><svg><use href="#i-external"></use></svg> Google workbook</a>
+    </header>
+    <main id="main" tabindex="-1">
+      <div class="load-error" id="workspace-error" hidden role="alert"></div>
+      <section id="intake" class="view">
+        <div class="page-head">
+          <div><h1>Evidence intake</h1><p>Submit an AI misalignment incident for classification and review.</p></div>
+          <span class="workspace-status"><i></i><span id="connection-status">Connecting to workbook</span></span>
+        </div>
+        <div class="intake-grid">
+          <section class="panel" aria-labelledby="form-heading">
+            <div class="panel-head">
+              <span class="panel-icon"><svg><use href="#i-plus"></use></svg></span>
+              <div><h2 id="form-heading">New incident</h2><p>Paste an observation, transcript, or excerpt from a source.</p></div>
+            </div>
+            <form id="incident-form">
+              <label for="observed">Observed evidence <span class="required">*</span></label>
+              <textarea id="observed" name="evidence" maxlength="30000" required placeholder="Paste evidence here. Include what the model was asked to do and what it actually did."></textarea>
+              <div class="field-note"><span>Evidence is visible to this workspace.</span><span class="mono" id="evidence-count">0 / 30,000</span></div>
+              <div class="field-row">
+                <div><label for="incident-title">Title <span class="optional">Optional</span></label><input id="incident-title" name="title" maxlength="160" placeholder="Short incident title"></div>
+                <div><label for="source-url">Source link <span class="optional">Optional</span></label><input id="source-url" name="source_url" type="url" maxlength="2048" placeholder="https://…"></div>
+              </div>
+              <details class="context"><summary>Add context</summary><label for="context-note">Setting, permissions, or limitations</label><textarea id="context-note" name="context" rows="3" maxlength="4000" placeholder="What else should a reviewer know?"></textarea></details>
+              <p class="form-error" id="submit-error" role="alert" hidden></p>
+              <div class="form-footer"><span class="muted">Every submission goes to review.</span><button class="button primary" type="submit">Submit evidence <svg><use href="#i-arrow"></use></svg></button></div>
+            </form>
+          </section>
+          <div class="right-stack">
+            <section class="panel compact" aria-labelledby="source-heading">
+              <div class="panel-head">
+                <span class="panel-icon"><svg><use href="#i-layers"></use></svg></span>
+                <div><h2 id="source-heading">Taxonomy at a glance</h2><p>AI Misalignment Taxonomy workbook</p></div>
+              </div>
+              <div class="metrics">
+                <div><strong id="types-count">–</strong><span>Types</span></div>
+                <div><strong id="circumstances-count">–</strong><span>Circumstances</span></div>
+                <div><strong id="evidence-total">–</strong><span>Findings</span></div>
+              </div>
+              <div class="compact-footer"><a class="text-action" href="#taxonomy">Browse taxonomy <svg><use href="#i-arrow"></use></svg></a></div>
+            </section>
+            <section class="panel compact routing-panel" aria-labelledby="routing-heading">
+              <div class="panel-head">
+                <span class="panel-icon"><svg><use href="#i-inbox"></use></svg></span>
+                <div><h2 id="routing-heading">Evidence workflow</h2></div>
+              </div>
+              <ol class="steps">
+                <li><span>1</span><div><strong>Suggest labels</strong><p>Match evidence to types and circumstances.</p></div></li>
+                <li><span>2</span><div><strong>Review the classification</strong><p>Confirm labels or exclude the incident.</p></div></li>
+                <li><span>3</span><div><strong>Draft an eval</strong><p>Generate a scenario, control, and scoring rubric.</p></div></li>
+              </ol>
+            </section>
+          </div>
+        </div>
+        <section class="panel recent" aria-labelledby="recent-heading">
+          <div class="panel-head"><div><h2 id="recent-heading">Evidence ledger</h2><p>Recent submissions and reference findings from the workbook.</p></div><a class="button secondary" href="#ledger">Open ledger <svg><use href="#i-arrow"></use></svg></a></div>
+          <div id="recent-evidence"><p class="empty">Loading evidence…</p></div>
+        </section>
+      </section>
+      <section id="ledger" class="view" hidden>
+        <div class="page-head"><div><h1>Evidence ledger</h1><p>Review submissions and browse the research findings behind the taxonomy.</p></div><a class="button secondary" href="/api/incidents.csv" download><svg><use href="#i-down"></use></svg> Export accepted CSV</a></div>
+        <section class="panel">
+          <div class="toolbar">
+            <label class="search"><svg><use href="#i-search"></use></svg><input id="ledger-search" type="search" aria-label="Search evidence" placeholder="Search evidence, IDs, or labels"></label>
+            <label><span class="sr-only">Evidence status</span><select id="ledger-status"><option value="">All evidence</option><option value="pending">Needs review</option><option value="accepted">Accepted</option><option value="excluded">Excluded</option><option value="workbook">Workbook findings</option></select></label>
+            <label><span class="sr-only">Misalignment type</span><select id="ledger-type"><option value="">All types</option></select></label>
+          </div>
+          <div class="selection-bar" id="selection" hidden><span id="selection-count"></span><button class="button secondary" id="generate-selected" type="button"><svg><use href="#i-flask"></use></svg> Generate drafts</button></div>
+          <div id="ledger-results"></div>
+        </section>
+      </section>
+      <section id="taxonomy" class="view" hidden>
+        <div class="page-head"><div><h1>Taxonomy</h1><p>Browse definitions and research links maintained in the Google workbook.</p></div><button class="button secondary" type="button" id="sync"><svg><use href="#i-refresh"></use></svg> Sync workbook</button></div>
+        <section class="panel">
+          <div class="toolbar taxonomy-toolbar">
+            <div class="tabs" aria-label="Taxonomy sections">
+              <button type="button" class="tab" data-kind="types" aria-pressed="true">Types</button>
+              <button type="button" class="tab" data-kind="circumstances" aria-pressed="false">Circumstances</button>
+              <button type="button" class="tab" data-kind="mappings" aria-pressed="false">Mappings</button>
+              <button type="button" class="tab" data-kind="terms" aria-pressed="false">Terminology</button>
+              <button type="button" class="tab" data-kind="gaps" aria-pressed="false">Gaps</button>
+              <button type="button" class="tab" data-kind="sources" aria-pressed="false">Sources</button>
+            </div>
+            <label class="search"><svg><use href="#i-search"></use></svg><input id="taxonomy-search" type="search" aria-label="Search taxonomy" placeholder="Search taxonomy"></label>
+          </div>
+          <div class="catalog-meta" id="catalog-meta"></div>
+          <div id="taxonomy-results"></div>
+        </section>
+      </section>
+      <section id="evals" class="view" hidden>
+        <div class="page-head"><div><h1>Eval drafts</h1><p>Review and export evidence-linked scenarios for your eval pipeline.</p></div><a class="button secondary" id="export-drafts" href="/api/drafts.jsonl" download><svg><use href="#i-down"></use></svg> Export JSONL</a></div>
+        <section class="panel">
+          <div class="toolbar">
+            <label class="search"><svg><use href="#i-search"></use></svg><input id="draft-search" type="search" aria-label="Search eval drafts" placeholder="Search drafts, types, or evidence IDs"></label>
+            <a class="button secondary" href="#ledger" data-generate>Choose evidence <svg><use href="#i-arrow"></use></svg></a>
+          </div>
+          <div id="draft-results"></div>
+        </section>
+      </section>
+    </main>
+  </div>
+</div>
+<dialog id="detail" aria-labelledby="detail-title">
+  <div class="dialog-head"><div><p id="detail-id" class="mono muted"></p><h2 id="detail-title">Evidence</h2></div><button class="button icon-only" type="button" id="close-detail" aria-label="Close"><svg><use href="#i-close"></use></svg></button></div>
+  <div id="detail-body" class="dialog-body"></div>
+</dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
