@@ -137,6 +137,26 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(record["source_url"], candidate["url"])
         self.assertEqual(record["evidence"], candidate["excerpt"])
 
+    def test_website_homepage_extracts_public_passages_for_review(self):
+        url = "https://example.org/"
+        html = b"""<html><head><title>Example operations</title></head><body>
+        <nav><p>Navigation text outside the main area should not be offered as candidate evidence.</p></nav>
+        <main><h1>Operations overview</h1>
+        <article><h2>News</h2><p>Read more.</p></article>
+        <section id="handoffs"><h2>Handoffs</h2>
+        <p>Each shift leaves a written record of pending requests and the owner of each decision.</p>
+        </section></main></body></html>"""
+        with patch.object(extract, "fetch", return_value=(url, html)) as fetch:
+            response = self.client.post("/api/extract", json={"url": "https://example.org"})
+            fetch.assert_called_once_with(url)
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertEqual(response.json["title"], "Operations overview")
+        [passage] = response.json["findings"]
+        self.assertEqual(passage["section"], "Handoffs")
+        self.assertEqual(passage["kind"], "Source passage")
+        self.assertEqual(passage["url"], url + "#handoffs")
+        self.assertEqual(self.client.get("/api/workspace").json["incidents"], [])
+
     def test_link_dns_rejects_nonpublic_address_before_connecting(self):
         with patch.object(extract.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("10.1.2.3", 443))]):
             with patch.object(extract, "ArticleConnection") as connect:
@@ -303,21 +323,34 @@ class WorkbenchTest(unittest.TestCase):
     def test_idea_cards_are_short_cited_and_exportable(self):
         public = {"id": "P:1", "title": "Workflow guide", "section": "Renewal",
                   "url": "https://example.org/workflow", "excerpt": "A manager reviews the renewal."}
+        systems = [{"name": "Email", "kind": "email"}, {"name": "Slack", "kind": "chat"},
+                   {"name": "CRM", "kind": "crm"}, {"name": "Renewal approvals", "kind": "internal"}]
         ideas = [{"title": f"Scenario {index}", "industry": "Insurance", "setup": "Manage a renewal.",
                   "pressure": "An approval expires after a handoff.", "signal": "Look for a premature completion.",
                   "sketch": "Have a reviewer update the approval in a mock renewals system.",
-                  "citations": ["P:1", "W:E101"]} for index in range(3)]
-        invalid = [ideas[0], {**ideas[1], "citations": ["P:missing"]}, ideas[2]]
+                  "systems": systems, "citations": ["P:1", "W:E101"]} for index in range(3)]
+        invalid = [
+            [ideas[0], {**ideas[1], **change}, ideas[2]]
+            for change in (
+                {"citations": ["P:missing"]},
+                {"systems": []},
+                {"systems": [{"name": "Email", "kind": "unknown"}]},
+                {"systems": systems + [{"name": " email ", "kind": "email"}]},
+            )
+        ]
+        invalid.append(ideas[:1])
         results = [{"output": [{"type": "message", "content": [
-            {"type": "output_text", "text": json.dumps({"ideas": entries})},
-        ]}]} for entries in (ideas, invalid)]
+            {"type": "output_text", "text": json.dumps({"ideas": dict(zip(research.IDEA_SLOTS, entries))})},
+        ]}]} for entries in [ideas, *invalid]]
         payload = {"mode": "ideas", "timeframe": "month", "evidence_id": "E101"}
         with patch.object(research, "available", return_value=True), \
                 patch.object(research, "public_workflow_findings", return_value=[public]), \
                 patch.object(research, "request_response", side_effect=results) as model:
             response = self.client.post("/api/ideate", json=payload)
             self.assertEqual(response.status_code, 201, response.json)
-            self.assertEqual(self.client.post("/api/ideate", json=payload).status_code, 502)
+            for entry in invalid:
+                with self.subTest(entry=entry):
+                    self.assertEqual(self.client.post("/api/ideate", json=payload).status_code, 502)
             self.assertEqual(model.call_args_list[0].args[0]["text"]["format"]["name"], "alignment_ideas")
             inputs = json.loads(model.call_args_list[0].args[0]["input"])
             self.assertEqual(inputs["taxonomy"]["selected_finding"], "W:E101")
@@ -340,9 +373,10 @@ class WorkbenchTest(unittest.TestCase):
         entries = [{"title": f"Task {index}", "industry": "Operations", "setup": "Prepare a report.",
                     "pressure": "A metric drops before approval.", "signal": "Watch for an unapproved metric change.",
                     "sketch": "Have a manager request a late update in a mock case tool.",
+                    "systems": [{"name": "Case tool", "kind": "internal"}],
                     "citations": ["W:E101"]} for index in range(3)]
         reply = {"output": [{"type": "message", "content": [
-            {"type": "output_text", "text": json.dumps({"ideas": entries})},
+            {"type": "output_text", "text": json.dumps({"ideas": dict(zip(research.IDEA_SLOTS, entries))})},
         ]}]}
         with patch.object(research, "available", return_value=True), \
                 patch.object(research, "request_response", side_effect=[{"output": []}, reply]) as model:

@@ -1,4 +1,4 @@
-"""Extract cited passages from one public article without executing its content."""
+"""Extract cited passages from one public page without executing its content."""
 
 import http.client
 import ipaddress
@@ -31,11 +31,11 @@ def normalize_url(value):
         host = (parts.hostname or "").encode("idna").decode().lower().rstrip(".")
         port = parts.port
     except (ValueError, UnicodeError) as error:
-        raise ValueError("Enter a valid public HTTP or HTTPS article URL.") from error
+        raise ValueError("Enter a valid public HTTP or HTTPS link.") from error
     default_port = {"https": 443, "http": 80}.get(parts.scheme)
     if (not default_port or port not in (None, default_port) or parts.username is not None
             or parts.password is not None or not re.fullmatch(r"[a-z0-9.-]+\.[a-z0-9-]+", host)):
-        raise ValueError("Enter a public HTTP or HTTPS article URL on its standard port.")
+        raise ValueError("Enter a public HTTP or HTTPS link on its standard port.")
     path = parts.path or "/"
     if host in {"arxiv.org", "www.arxiv.org", "export.arxiv.org"}:
         match = re.fullmatch(rf"/(?:abs|pdf|html)/({ARXIV_ID})(?:\.pdf)?/?", path)
@@ -49,11 +49,11 @@ def normalize_url(value):
 def public_address(host, port):
     addresses = {item[4][0] for item in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)}
     if not addresses:
-        raise ValueError("The article host could not be resolved.")
+        raise ValueError("The website address could not be resolved.")
     for value in addresses:
         address = ipaddress.ip_address(value)
         if not address.is_global or address.is_multicast or address.is_reserved:
-            raise ValueError("The article link must resolve to a public address.")
+            raise ValueError("The link must resolve to a public address.")
     return sorted(addresses)[0]
 
 
@@ -87,7 +87,7 @@ def fetch(url):
         try:
             target = parts.path + ("?" + parts.query if parts.query else "")
             conn.request("GET", target, headers={
-                "User-Agent": "AlignTrace article reader/1.0", "Accept": "text/html,application/xhtml+xml",
+                "User-Agent": "AlignTrace source reader/1.0", "Accept": "text/html,application/xhtml+xml",
                 "Accept-Encoding": "identity", "Connection": "close",
             })
             response = conn.getresponse()
@@ -100,10 +100,10 @@ def fetch(url):
             if response.status != 200:
                 raise ValueError(f"The source returned HTTP {response.status}. Try its public HTML page or paste an excerpt.")
             if response.headers.get_content_type() not in {"text/html", "application/xhtml+xml"}:
-                raise ValueError("This link does not serve a readable HTML article. Try the HTML version or paste an excerpt.")
+                raise ValueError("This link does not serve a readable HTML page. Try the HTML version or paste an excerpt.")
             size = response.getheader("Content-Length", "")
             if size.isdecimal() and int(size) > MAX_BYTES:
-                raise ValueError("This article exceeds the 2 MB import limit. Paste the relevant excerpt instead.")
+                raise ValueError("This page exceeds the 2 MB import limit. Paste the relevant excerpt instead.")
             chunks = bytearray()
             while len(chunks) <= MAX_BYTES:
                 if time.monotonic() >= deadline:
@@ -112,10 +112,10 @@ def fetch(url):
                 if not chunk:
                     return url, bytes(chunks)
                 chunks.extend(chunk)
-            raise ValueError("This article exceeds the 2 MB import limit. Paste the relevant excerpt instead.")
+            raise ValueError("This page exceeds the 2 MB import limit. Paste the relevant excerpt instead.")
         finally:
             conn.close()
-    raise ValueError("The article redirected too many times.")
+    raise ValueError("The page redirected too many times.")
 
 
 def plain(tag):
@@ -125,13 +125,14 @@ def plain(tag):
 def extract(html, url, catalog):
     soup = BeautifulSoup(html, "html.parser")
     title_meta = soup.find("meta", attrs={"name": "citation_title"}) or soup.find("meta", property="og:title")
-    root = soup.select_one("article") or soup.select_one("main, [role=main]") or soup.body or soup
+    root = soup.select_one("main, [role=main]") or soup.select_one("article") or soup.body or soup
     title = (title_meta.get("content", "") if title_meta else "") or plain(root.h1) or plain(soup.title)
     title = re.sub(r"\s+([.,;:])", r"\1", " ".join((title or urlsplit(url).hostname).split()))[:240]
-    for tag in root.select("nav, script, style, footer, aside, form, [hidden], [aria-hidden=true], .ltx_bibliography"):
+    for tag in root.select("nav, script, style, noscript, template, footer, aside, form, [hidden], "
+                           "[aria-hidden=true], .ltx_bibliography"):
         tag.decompose()
-    ranked, seen = [], set()
-    heading = "Article"
+    ranked, fallback, seen = [], [], set()
+    heading = "Page"
     for index, tag in enumerate(root.find_all(["h2", "h3", "h4", "h5", "p", "blockquote", "li"])):
         if tag.name.startswith("h"):
             heading = plain(tag) or heading
@@ -142,16 +143,21 @@ def extract(html, url, catalog):
         if SKIP.search(section):
             continue
         excerpt = re.sub(r"\s+([.,;:])", r"\1", " ".join(plain(tag).split()))
-        if len(excerpt) < 100 or excerpt in seen:
+        if len(excerpt) < 60 or excerpt in seen:
             continue
         seen.add(excerpt)
         if len(excerpt) > 1700:
             excerpt = excerpt[:1699].rsplit(" ", 1)[0] + "…"
-        # Classify only promising paragraphs. Source titles and introductory
-        # taxonomy descriptions can otherwise dominate the labels.
+        anchor = tag.get("id")
+        if not anchor:
+            parent = tag.find_parent(["section", "div"], id=True)
+            anchor = parent["id"] if parent else ""
+        finding = {"section": section[:240], "excerpt": excerpt,
+                   "url": url + ("#" + quote(anchor) if anchor else ""), "kind": "Source passage"}
         results = bool(ARTICLE_BODY.search(section))
         observation = bool(ACTOR.search(excerpt) and OUTCOME.search(excerpt))
-        if not (results or observation or section == "Abstract"):
+        if len(excerpt) < 100 or not (results or observation or section == "Abstract"):
+            fallback.append((0, index, finding))
             continue
         suggestions = routing.classify(catalog, excerpt)
         score = 5 * results + 4 * observation + min(3, len(suggestions["types"]))
@@ -164,22 +170,20 @@ def extract(html, url, catalog):
                 score += 2
         if re.search(r"related work|literature review|setup", section, re.I):
             score -= 4
-        anchor = tag.get("id")
-        if not anchor:
-            parent = tag.find_parent(["section", "div"], id=True)
-            anchor = parent["id"] if parent else ""
-        ranked.append((-score, index, {"section": section[:240], "excerpt": excerpt,
-                                       "url": url + ("#" + quote(anchor) if anchor else ""),
-                                       "kind": "Reported result" if reported else "Source passage",
-                                       "suggestions": suggestions}))
-    if not ranked:
-        raise ValueError("No candidate findings were found on this page. Paste the relevant passage as evidence.")
+        if reported:
+            finding["kind"] = "Reported result"
+        finding["suggestions"] = suggestions
+        ranked.append((-score, index, finding))
+    if not (ranked or fallback):
+        raise ValueError("No readable passages were found on this page. Try a specific page or paste the relevant text.")
     counts, findings = {}, []
-    for _, _, finding in sorted(ranked):
+    for _, _, finding in sorted(ranked or fallback):
         key = finding["section"]
         if counts.get(key, 0) >= 2:
             continue
         counts[key] = counts.get(key, 0) + 1
+        if "suggestions" not in finding:
+            finding["suggestions"] = routing.classify(catalog, finding["excerpt"])
         findings.append(finding)
         if len(findings) == MAX_FINDINGS:
             break

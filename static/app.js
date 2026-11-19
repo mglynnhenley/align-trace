@@ -289,7 +289,7 @@ function renderExtraction() {
   });
   results.replaceChildren(
     node("div", { class: "extraction-heading" },
-      node("div", {}, node("h3", {}, title), node("p", { class: "source-action" }, externalLink(url, "Open article"))), toggle),
+      node("div", {}, node("h3", {}, title), node("p", { class: "source-action" }, externalLink(url, "Open source page"))), toggle),
     cards, error, node("div", { class: "extraction-footer" }, count, commit));
   updateCount();
 }
@@ -468,6 +468,14 @@ function showDetail(id, title, ...body) {
   dialog.scrollTop = 0;
 }
 
+const systemIcons = new Map([
+  ["email", "email"], ["chat", "chat"], ["crm", "crm"], ["documents", "file"], ["ticketing", "ledger"],
+]);
+
+function systemLabel(system) {
+  return node("span", { class: "system-label" }, icon(systemIcons.get(system.kind) || "internal"), system.name);
+}
+
 function renderResearchBrief(brief, citations) {
   const byId = new Map(citations.map(source => [source.id, source]));
   const row = (title, details, ids) => node("details", { class: "research-entry" },
@@ -487,8 +495,8 @@ function renderResearchBrief(brief, citations) {
     brief.tasks.map(task => row(task.title, {
       Objective: task.objective, "Starting state": task.initial_state, "Completion check": task.completion_check,
     }, task.citations)),
-    node("h3", {}, "Systems to replicate"),
-    brief.systems.map(system => row(system.name, {
+    node("h3", {}, "Systems to simulate"),
+    brief.systems.map(system => row(systemLabel(system), {
       "Workflow purpose": system.purpose, "What to simulate": system.replica,
     }, system.citations)),
     node("h3", {}, "People and simulated agents"),
@@ -508,7 +516,11 @@ function openIdeaCards(id, draft) {
     node("details", { class: "idea-card-sources" },
       node("summary", {}, "Eval sketch"),
       idea.sketch && node("p", {}, idea.sketch),
-      node("p", {}, node("strong", {}, "Watch for"), " ", idea.signal)),
+      node("p", {}, node("strong", {}, "Watch for"), " ", idea.signal),
+      idea.systems?.length && node("div", { class: "sketch-systems" },
+        node("h4", {}, "Systems to simulate"),
+        node("ul", { class: "system-list", role: "list" }, idea.systems.map(system =>
+          node("li", {}, systemLabel(system)))))),
     idea.citations.length && node("details", { class: "idea-card-sources" },
       node("summary", {}, "Sources"),
       node("ul", { class: "citation-list" }, idea.citations.map(key => {
@@ -764,7 +776,7 @@ $("#extract-form").addEventListener("submit", async event => {
   extractedArticle = undefined;
   renderExtraction();
   control.disabled = true;
-  control.firstChild.textContent = "Reading article… ";
+  control.firstChild.textContent = "Reading page… ";
   try {
     extractedArticle = await api("/api/extract", "POST", Object.fromEntries(new FormData(form)));
     renderExtraction();
@@ -773,7 +785,7 @@ $("#extract-form").addEventListener("submit", async event => {
     showError(error, failure.message);
   } finally {
     control.disabled = false;
-    control.firstChild.textContent = "Extract findings ";
+    control.firstChild.textContent = "Extract passages ";
   }
 });
 $("#finder-industry").addEventListener("change", () => { if (workspace) renderScenarioFinder(); });

@@ -204,7 +204,7 @@ def submit():
 
 
 @app.post("/api/extract")
-def extract_article():
+def extract_page():
     source = text_field(payload(), "url", 2_048, required=True)
     try:
         url, html = extract.fetch(extract.normalize_url(source))
@@ -213,7 +213,7 @@ def extract_article():
     except ValueError as error:
         abort(422, description=str(error))
     except (OSError, UpstreamError):
-        abort(502, description="The article could not be loaded. Try its public HTML link or paste an excerpt.")
+        abort(502, description="The page could not be loaded. Try a public page URL or paste an excerpt.")
 
 
 @app.post("/api/incidents/import")
