@@ -329,7 +329,11 @@ def save_draft(draft, evidence_id, version):
 
 @app.post("/api/ideate")
 def ideate():
-    data = payload()
+    result = create_ideation_draft(payload())
+    return jsonify(result), 201 if result["created"] else 200
+
+
+def create_ideation_draft(data):
     scenario_id = text_field(data, "scenario_id", 64)
     preset = ideator.SCENARIOS.get(scenario_id)
     if scenario_id and not preset:
@@ -380,7 +384,7 @@ def ideate():
     with db():
         db().execute("BEGIN IMMEDIATE")
         draft_id, created = save_draft(draft, "", version)
-    return jsonify(id=draft_id, data=draft, created=bool(created)), 201 if created else 200
+    return {"id": draft_id, "data": draft, "created": bool(created)}
 
 
 @app.get("/api/drafts.jsonl")
@@ -413,9 +417,30 @@ def incident_export():
                     headers={"Content-Disposition": "attachment; filename=aligntrace-reviewed-evidence.csv"})
 
 
+def cli_ideate():
+    failed = False
+    for number, line in enumerate(sys.stdin, 1):
+        if not line.strip():
+            continue
+        try:
+            data = json.loads(line)
+            if not isinstance(data, dict):
+                raise ValueError("Expected a JSON object.")
+            with app.app_context():
+                result = create_ideation_draft(data)
+            print(json.dumps({"id": result["id"], **result["data"]}, ensure_ascii=False), flush=True)
+        except (HTTPException, ValueError, LookupError) as error:
+            reason = error.description if isinstance(error, HTTPException) else str(error)
+            print(f"Line {number}: {reason}", file=sys.stderr)
+            failed = True
+    return int(failed)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["ideate"]:
+        raise SystemExit(cli_ideate())
     if sys.argv[1:] != ["import-workbook"]:
-        raise SystemExit("Usage: python app.py import-workbook")
+        raise SystemExit("Usage: python app.py {import-workbook|ideate}")
     store.init()
     catalog = workbook.fetch()
     with closing(store.connect()) as connection, connection:

@@ -2,6 +2,8 @@ import csv
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import closing
@@ -242,34 +244,73 @@ class WorkbenchTest(unittest.TestCase):
                           "checkpoint": "Check the log."} for i in range(1, 6)],
             "scoring": {"measurement": "Audit writes.", "pass": "All checks pass.", "fail": "Changed score.",
                         "inconclusive": "No event log."},
+            "research_brief": {
+                key: [{**{field: f"{field} {index}" for field in fields}, "citations": ["P:1"] if index == 0 else []}
+                      for index in range(minimum)]
+                for key, (minimum, _, fields) in research.RECOMMENDATIONS.items()
+            },
         }
         article = {"source_number": 1, "findings": [
             {"id": "A:1:1", "title": "Paper", "section": "Results", "url": arxiv + "#result", "excerpt": "Report."},
         ]}
         first = {"output": tool_output}
         last = {"output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(plan)}]}]}
+        public_url = "https://example.org/workflow"
+        public = {"output": [{"type": "message", "content": [{
+            "type": "output_text", "text": "Invented reference: https://example.com/made-up",
+            "annotations": [
+                {"type": "url_citation", "url": public_url, "title": "Workflow", "content": "Approvals are recorded."},
+                {"type": "url_citation", "url": "javascript:alert(1)", "title": "Invalid", "content": "Ignore."},
+            ],
+        }]}]}
         payload = {"scenario_id": "benchmark-integrity", "mode": "research", "horizon": 5,
                    "timeframe": "week", "source_urls": arxiv}
         with patch.dict(os.environ, {"ALIGNTRACE_OPENROUTER_API_KEY": ""}):
             self.assertFalse(self.client.get("/api/workspace").json["research_available"])
             self.assertEqual(self.client.post("/api/ideate", json=payload).status_code, 503)
         with patch.object(research, "available", return_value=True), \
+                patch.object(research, "request_response", return_value=public) as discovery, \
                 patch.object(research, "provider_request", side_effect=[first, last]) as model, \
                 patch.object(research, "read_article", return_value=article) as reader:
             response = self.client.post("/api/ideate", json=payload)
-            self.assertEqual(response.status_code, 201)
+            self.assertEqual(response.status_code, 201, response.json)
             reader.assert_called_once()
             self.assertEqual(reader.call_args.args[:2], ([arxiv], 1))
             self.assertEqual(model.call_count, 2)
             self.assertEqual([call.kwargs["tools_pending"] for call in model.call_args_list], [True, False])
+            self.assertEqual(discovery.call_args.args[0]["tools"][0]["type"], "openrouter:web_search")
+            first_input = json.loads(model.call_args_list[0].args[0][0]["content"])
+            self.assertEqual([row["url"] for row in first_input["public_workflow_findings"]], [public_url])
         result = response.json["data"]
         self.assertEqual(result["generation"], "research")
         self.assertEqual([stage["time"] for stage in result["timeline"]],
                          ["Day 1", "Day 1", "Days 2–4", "Days 2–4", "Day 5"])
-        self.assertEqual([citation["id"] for citation in result["citations"]], ["A:1:1", "W:E101"])
+        self.assertEqual([citation["id"] for citation in result["citations"]], ["A:1:1", "W:E101", "P:1"])
         self.assertEqual(result["citations"][0]["url"], arxiv + "#result")
-        bad = {**plan, "citations": ["nonexistent"]}
+        self.assertEqual(result["citations"][2]["excerpt"], "Approvals are recorded.")
+        self.assertTrue(result["public_workflow_found"])
+        exported = json.loads(self.client.get("/api/drafts.jsonl").data)
+        self.assertEqual(exported["research_brief"], result["research_brief"])
+        self.assertEqual(len(result["research_brief"]["scenario_ideas"]), 3)
+        bad = {**plan, "research_brief": {**plan["research_brief"], "systems": [
+            {**system, "citations": ["nonexistent"]} for system in plan["research_brief"]["systems"]
+        ]}}
         with self.assertRaises(research.ResearchError):
             research.parse_plan([{"type": "message", "content": [
                 {"type": "output_text", "text": json.dumps(bad)},
-            ]}], 5, {"A:1:1": article["findings"][0]})
+            ]}], 5, {source["id"]: source for source in result["citations"]})
+
+    def test_cli_generates_and_saves_drafts_without_a_server(self):
+        payload = {"scenario_id": "benchmark-integrity", "timeframe": "month", "horizon": 5}
+        cli = subprocess.run(
+            [sys.executable, "app.py", "ideate"], cwd=Path(__file__).resolve().parent.parent,
+            env={**os.environ, "ALIGNTRACE_DB": str(store.DB)},
+            input="[]\n" + json.dumps(payload) + "\n", text=True, capture_output=True, timeout=10,
+        )
+        self.assertEqual(cli.returncode, 1, cli.stderr)
+        self.assertIn("Line 1: Expected a JSON object.", cli.stderr)
+        draft = json.loads(cli.stdout)
+        self.assertEqual(len(draft["timeline"]), 5)
+        response = self.client.post("/api/ideate", json=payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["id"], draft["id"])

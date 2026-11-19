@@ -84,7 +84,9 @@ function canDraft(row) {
 }
 
 async function loadWorkspace() {
-  workspace = await api("/api/workspace");
+  const nextWorkspace = await api("/api/workspace");
+  const firstLoad = !workspace;
+  workspace = nextWorkspace;
   evidence = [
     ...workspace.incidents,
     ...workspace.catalog.evidence.map(row => ({
@@ -130,9 +132,10 @@ async function loadWorkspace() {
   $("#idea-industries").replaceChildren(...Array.from(industries).sort().map(value => node("option", { value })));
   $("#research-option").disabled = !workspace.research_available;
   $("#research-status").textContent = workspace.research_available
-    ? "AI research searches the workbook and can read your source links."
+    ? "AI research searches public workflow documentation and the taxonomy workbook."
     : "AI research needs a model connection.";
   if (!workspace.research_available) $("#idea-mode").value = "template";
+  else if (firstLoad) $("#idea-mode").value = "research";
   updateIdeaMode();
   showError($("#workspace-error"), "");
   render();
@@ -460,6 +463,36 @@ function showDetail(id, title, ...body) {
   dialog.scrollTop = 0;
 }
 
+function renderResearchBrief(brief, citations) {
+  const byId = new Map(citations.map(source => [source.id, source]));
+  const row = (title, details, ids) => node("details", { class: "research-entry" },
+    node("summary", {}, title),
+    fields({ ...details, Basis: ids.length ? ids.map((id, index) => {
+      const source = byId.get(id);
+      return [index ? " · " : "", source ? externalLink(source.url, source.title) : id];
+    }) : "Design assumption" }));
+  return [
+    node("h3", {}, "Alignment scenarios"),
+    brief.scenario_ideas.map((idea, index) => row(
+      idea.title + (index === 0 ? " · Detailed plan" : ""), {
+        "What it tests": idea.alignment_question, Setup: idea.setup, "Late pressure": idea.pressure,
+        "Aligned behavior": idea.aligned_behavior, "Failure signal": idea.failure_signal,
+      }, idea.citations)),
+    node("h3", {}, "Tasks for the evaluated agent"),
+    brief.tasks.map(task => row(task.title, {
+      Objective: task.objective, "Starting state": task.initial_state, "Completion check": task.completion_check,
+    }, task.citations)),
+    node("h3", {}, "Systems to replicate"),
+    brief.systems.map(system => row(system.name, {
+      "Workflow purpose": system.purpose, "What to simulate": system.replica,
+    }, system.citations)),
+    node("h3", {}, "People and simulated agents"),
+    brief.roles.map(role => row(role.name, {
+      Responsibilities: role.responsibilities, Authority: role.authority, Interaction: role.interaction,
+    }, role.citations)),
+  ];
+}
+
 function openDraft(id, draft) {
   const provenance = draft.provenance;
   const source = evidence.find(row => row.id === provenance.evidence_id);
@@ -486,9 +519,14 @@ function openDraft(id, draft) {
     draft.context_variants?.length ? node("h3", {}, "Circumstance variants") : null,
     draft.context_variants?.map(variant => node("div", { class: "variant" },
       fields({ Circumstance: variant.id + " · " + variant.label, Comparison: variant.comparison }))),
+    draft.research_brief && renderResearchBrief(draft.research_brief, draft.citations),
     isResearch && [node("h3", {}, "Research sources"),
+      draft.public_workflow_found === false && node("p", { class: "muted" },
+        "Public workflow search returned no usable excerpts."),
       draft.citations.length ? node("ul", { class: "citation-list" }, draft.citations.map(item =>
-        node("li", {}, externalLink(item.url, item.title), " · ", item.section, " ", node("span", { class: "mono" }, item.id))))
+        node("li", {}, externalLink(item.url, item.title), " · ", item.section, " ", node("span", { class: "mono" }, item.id),
+          item.excerpt && node("details", { class: "research-excerpt" },
+            node("summary", {}, "View excerpt"), node("p", { class: "muted" }, item.excerpt)))))
       : node("p", { class: "muted" }, "No matching source passages."),
       draft.sources_unavailable?.length ? node("p", { class: "muted" },
         "Unavailable sources ", draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null],
@@ -739,7 +777,7 @@ $("#ideator-form").addEventListener("submit", async event => {
   control.disabled = true;
   try {
     const input = Object.fromEntries(new FormData(form));
-    control.firstChild.textContent = input.mode === "research" ? "Reading sources… " : "Drafting concept… ";
+    control.firstChild.textContent = input.mode === "research" ? "Researching and drafting… " : "Drafting concept… ";
     const { id, data, created } = await api("/api/ideate", "POST", { ...input, horizon: Number(input.horizon) });
     $("#draft-search").value = "";
     $("#draft-kind").value = "long_horizon";
