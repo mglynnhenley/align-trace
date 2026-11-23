@@ -229,15 +229,21 @@
         </section>
       </section>
       <section data-view="evals" class="view" hidden>
-        <div class="page-head"><div><h1>Saved ideas &amp; drafts</h1><p>Revisit task ideas and review or export eval drafts.</p></div><a class="button secondary" id="export-drafts" href="/api/drafts.jsonl" download><svg><use href="#i-down"></use></svg> Export JSONL</a></div>
-        <section class="panel">
-          <div class="toolbar">
-            <label class="search"><svg><use href="#i-search"></use></svg><input id="draft-search" type="search" aria-label="Search saved ideas and drafts" placeholder="Search titles, types, or evidence IDs"></label>
-            <label><span class="sr-only">Filter saved entries</span><select id="draft-kind"><option value="">All entries</option><option value="ideas">Task ideas</option><option value="draft">Eval drafts</option><optgroup label="Eval draft origin"><option value="evidence">Evidence-based</option><option value="long_horizon">Long-horizon</option></optgroup></select></label>
-            <a class="button secondary" href="#ledger" data-generate>Choose evidence <svg><use href="#i-arrow"></use></svg></a>
-            <a class="button secondary" href="#ideator">Open Task mining <svg><use href="#i-arrow"></use></svg></a>
+        <div class="page-head">
+          <div><h1>Saved ideas &amp; drafts</h1></div>
+          <a class="button secondary" id="export-drafts" href="/api/drafts.jsonl" download hidden><svg><use href="#i-down"></use></svg> Export all (JSONL)</a>
+        </div>
+        <section class="panel" aria-label="Saved work">
+          <div class="toolbar saved-toolbar">
+            <div class="tabs" role="group" aria-label="Filter saved work">
+              <button class="tab" type="button" data-saved-filter="all" aria-pressed="true">All</button>
+              <button class="tab" type="button" data-saved-filter="ideas" aria-pressed="false">Task ideas</button>
+              <button class="tab" type="button" data-saved-filter="draft" aria-pressed="false">Eval drafts</button>
+            </div>
+            <label class="search"><svg aria-hidden="true"><use href="#i-search"></use></svg><input id="draft-search" type="search" aria-label="Search saved ideas and drafts" placeholder="Search tasks, industries, or sources"></label>
           </div>
-          <div id="draft-results"></div>
+          <p id="draft-count" class="sr-only" role="status"></p>
+          <div id="draft-results"><p class="empty">Loading saved work…</p></div>
         </section>
       </section>
     </main>

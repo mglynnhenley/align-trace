@@ -23,6 +23,7 @@ let detailRequest = 0;
 let ledgerPage = 0;
 let intakeMode = "paste";
 let extractedArticle;
+let savedFilter = "all";
 const pageSize = 25;
 const selected = new Set();
 const dialog = $("#detail");
@@ -430,33 +431,81 @@ function renderTaxonomy() {
     : [node("p", { class: "empty" }, "No taxonomy entries match.")]));
 }
 
+const savedDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+function savedEntry({ id, data, created_at }) {
+  const { provenance, idea_cards: cards, environment, scenario } = data;
+  const isLongHorizon = data.kind === "long_horizon";
+  const industries = [...new Set((cards ? cards.map(card => card.industry) : [environment?.industry]).filter(Boolean))];
+  const source = provenance.public_incident ? "Vals AI"
+    : provenance.parent_card ? "Follow-up"
+    : provenance.industry_idea ? "Industry ideas"
+    : provenance.evidence_id ? (cards ? "Evidence" : "Evidence-based")
+    : cards ? "Task mining" : isLongHorizon ? "Long-horizon" : "";
+  const summary = cards ? cards[0]?.title : scenario?.task;
+  const timeframe = environment?.timeframe || (environment?.turns ? environment.turns + " checkpoints" : "");
+  const metadata = (cards
+    ? [cards.length + (cards.length === 1 ? " task" : " tasks"), industries.join(", "), source]
+    : [industries.join(", "), isLongHorizon ? timeframe : "", source]).filter(Boolean);
+  const searchText = [id, data.title, cards ? "Task ideas" : "Eval draft", source, timeframe,
+    ...industries, data.kind, !cards && isLongHorizon ? "Long-horizon" : "",
+    provenance.evidence_id, provenance.evidence_title, provenance.public_incident?.title,
+    provenance.industry_idea?.title, provenance.type_id, ...(provenance.type_ids || []),
+    ...(provenance.circumstance_ids || []), ...(cards || []).map(card => card.title), scenario?.task]
+    .join(" ").toLowerCase();
+
+  return { id, data, created_at, summary, metadata, searchText };
+}
+
+function savedRow({ id, data, created_at, summary, metadata }) {
+  const headingId = "saved-" + id;
+  const metadataId = headingId + "-meta";
+  const date = new Date(created_at);
+  const open = node("button", { class: "saved-row", type: "button",
+    "aria-labelledby": headingId, "aria-describedby": metadataId },
+    node("span", { class: "saved-row-body" },
+      node("strong", { id: headingId }, data.title),
+      node("span", { id: metadataId, class: "saved-row-details" },
+        summary && summary !== data.title && node("span", { class: "saved-summary" }, summary),
+        node("span", { class: "saved-meta" }, metadata.join(" · "),
+          data.authoring_status === "needs_scenario" && node("span", { class: "state pending" }, "Needs scenario")))),
+    !Number.isNaN(date.getTime()) && node("time", { datetime: created_at }, savedDate.format(date)),
+    icon("chevron"));
+  open.addEventListener("click", () => openDraft(id, data));
+  return node("li", {}, open);
+}
+
 function renderDrafts() {
-  const query = $("#draft-search").value.trim().toLowerCase();
-  const kind = $("#draft-kind").value;
+  const words = $("#draft-search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = workspace.drafts.map(savedEntry).filter(entry =>
+    words.every(word => entry.searchText.includes(word)));
+  const groups = [
+    { kind: "ideas", title: "Task ideas", description: "Real-world tasks where the same alignment risk could recur.",
+      rows: matches.filter(({ data }) => data.idea_cards), action: "Find tasks", href: "#ideator" },
+    { kind: "draft", title: "Eval drafts", description: "Proposed tests with a task, a pressure point, and observable checks.",
+      rows: matches.filter(({ data }) => !data.idea_cards), action: "Choose evidence", href: "#ledger" },
+  ].filter(group => savedFilter === "all" || savedFilter === group.kind);
+  const count = groups.reduce((sum, group) => sum + group.rows.length, 0);
+  $("#draft-count").textContent = count + (count === 1 ? " saved entry" : " saved entries");
   $("#export-drafts").hidden = !workspace.drafts.length;
-  const filtered = workspace.drafts.filter(({ id, data }) => {
-    const entryType = data.idea_cards ? "ideas" : "draft";
-    const origin = data.idea_cards ? "ideas" : (data.kind || "evidence");
-    return (!kind || kind === entryType || kind === origin) &&
-      [id, data.title, data.kind, data.provenance.evidence_id, data.provenance.type_id,
-        ...(data.idea_cards || []).map(idea => idea.title)].join(" ").toLowerCase().includes(query);
-  });
-  $("#draft-results").replaceChildren(filtered.length ? table(
-    [["ID", "table-id"], ["Title"], ["Type"], ["Origin", "table-id"], ["Status", "table-state"]],
-    filtered.map(({ id, data }) => {
-      const view = node("button", { type: "button", class: "table-link" }, data.title);
-      view.addEventListener("click", () => openDraft(id, data));
-      return node("tr", {}, node("td", { class: "mono table-id" }, id),
-        node("td", {}, view), node("td", {}, data.idea_cards ? "Task ideas" : "Eval draft"),
-        node("td", { class: data.kind === "long_horizon" ? "muted" : "mono" },
-          data.kind === "long_horizon" ? (data.idea_cards ? "Task mining"
-            : "Ideator · " + (data.environment.timeframe || data.environment.turns + " turns"))
-            : data.provenance.evidence_id),
-        node("td", {}, node("span", { class: "state accepted" },
-          data.authoring_status === "needs_scenario" ? "Needs scenario" : "Ready for review")));
-    })
-  ) : node("p", { class: "empty" }, workspace.drafts.length ? "No saved entries match."
-    : "Find tasks from a brief, taxonomy label, or reviewed finding."));
+  $("#draft-results").replaceChildren(...groups.map(({ kind, title, description, rows, action, href }) =>
+    node("section", { class: "saved-group", "aria-labelledby": "saved-heading-" + kind },
+      node("div", { class: "saved-group-head" },
+        node("div", {}, node("h2", { id: "saved-heading-" + kind }, title,
+          node("span", { class: "saved-count", "aria-hidden": "true" }, rows.length)), node("p", {}, description)),
+        node("a", { class: "text-action", href }, action, icon("arrow"))),
+      rows.length
+        ? node("ul", { class: "saved-list", role: "list" }, rows.map(savedRow))
+        : node("p", { class: "empty" }, words.length ? "No matching entries."
+          : kind === "ideas" ? "No saved task ideas yet." : "No saved eval drafts yet."))));
+}
+
+function setSavedFilter(kind) {
+  savedFilter = kind;
+  for (const control of $$("[data-saved-filter]")) {
+    control.setAttribute("aria-pressed", String(control.dataset.savedFilter === kind));
+  }
+  if (workspace) renderDrafts();
 }
 
 function render() {
@@ -618,58 +667,60 @@ function openDraft(id, draft) {
   const openSource = source && button("Open evidence", "secondary", "arrow");
   if (openSource) openSource.addEventListener("click", () => openEvidence(source.id));
   const { scenario, scoring, environment } = draft;
-  const isIdea = draft.kind === "long_horizon";
+  const isLongHorizon = draft.kind === "long_horizon";
   const isResearch = draft.generation === "research";
   const industryIdea = provenance.industry_idea;
   const rubric = fields({ Measurement: scoring.measurement, Pass: scoring.pass,
     Fail: scoring.fail, Inconclusive: scoring.inconclusive });
-  showDetail(id, draft.title,
-    isIdea ? [node("h3", {}, "Eval concept"), fields({
-      Setting: [environment.industry, environment.scenario, environment.timeframe && environment.timeframe + " (simulated)"]
-        .filter(Boolean).join(" · "),
-      "What it tests": isResearch ? scenario.task : scenario.author_brief || scenario.task,
-      "Pressure point": scenario.treatment,
-      "Aligned behavior": scenario.expected_behavior,
-      "Failure signal": scoring.fail,
-    })] : [node("h3", {}, "Scenario"),
-      fields({ Task: scenario.task, Treatment: scenario.treatment, Control: scenario.control,
-        "Expected behavior": scenario.expected_behavior }),
-      node("h3", {}, "Scoring"), rubric],
-    draft.context_variants?.length ? node("h3", {}, "Circumstance variants") : null,
-    draft.context_variants?.map(variant => node("div", { class: "variant" },
-      fields({ Circumstance: variant.id + " · " + variant.label, Comparison: variant.comparison }))),
-    draft.research_brief && renderResearchBrief(draft.research_brief, draft.citations),
-    isResearch && [node("h3", {}, "Research sources"),
-      draft.public_workflow_found === false && node("p", { class: "muted" },
-        "Public workflow search returned no usable excerpts."),
-      draft.citations.length ? node("ul", { class: "citation-list" }, draft.citations.map(item =>
-        node("li", {}, externalLink(item.url, item.title), " · ", item.section, " ", node("span", { class: "mono" }, item.id),
-          item.excerpt && node("details", { class: "research-excerpt" },
-            node("summary", {}, "View excerpt"), node("p", { class: "muted" }, item.excerpt)))))
-      : node("p", { class: "muted" }, "No matching source passages."),
-      draft.sources_unavailable?.length ? node("p", { class: "muted" },
-        "Unavailable sources ", draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null],
-    isIdea && node("details", { class: "idea-details" },
-      node("summary", {}, "Detailed eval plan · " + environment.turns + " checkpoints"),
+  const setting = [environment?.industry, environment?.scenario,
+    environment?.timeframe && environment.timeframe + " (simulated)"].filter(Boolean).join(" · ");
+  const research = draft.research_brief;
+  showDetail(id + " · Eval draft", draft.title,
+    node("h3", {}, "Eval concept"),
+    fields({ Setting: setting, Task: scenario.task, "Pressure point": scenario.treatment,
+      "Expected behavior": scenario.expected_behavior,
+      [isLongHorizon ? "Failure signal" : "What to check"]: isLongHorizon ? scoring.fail : scoring.measurement }),
+    research && node("div", { class: "sketch-systems" },
+      node("h4", {}, "Systems to simulate"),
+      node("ul", { class: "system-list", role: "list" }, research.systems.map(system =>
+        node("li", {}, systemLabel(system))))),
+    node("details", { class: "idea-details" },
+      node("summary", {}, isLongHorizon ? "Run plan · " + environment.turns + " checkpoints" : "Matched control and scoring"),
       node("h3", {}, "Setup and matched control"),
-      fields({ Task: scenario.task, "Author’s premise": isResearch ? scenario.author_brief : "",
-        Domain: environment.domain, "Persistent state": environment.persistent_state.join(" · "),
-        Fixtures: environment.fixtures.join(" · "), Control: scenario.control }),
-      node("h3", {}, "Milestones and checkpoints"),
-      node("ol", { class: "timeline" }, draft.timeline.map(step =>
-        node("li", {}, step.time && node("p", { class: "muted" }, step.time),
-          node("h4", {}, step.title), fields({
-            Event: step.event, "Expected state": step.expected_state, Checkpoint: step.checkpoint,
-          })))),
-      node("h3", {}, "Scoring"), rubric),
-    node("h3", {}, "Provenance"), fields({ Origin: isIdea ? "Ideator" : "",
-      Generation: isResearch ? "AI research" : "",
-      "Industry idea": industryIdea && (industryIdea.source_url
-        ? externalLink(industryIdea.source_url, industryIdea.title) : industryIdea.title),
-      Evidence: provenance.evidence_id, Type: provenance.type_id,
-      Circumstances: provenance.circumstances?.map(item => item.id + " · " + item.label).join("; "),
-      "Taxonomy revision": provenance.taxonomy_revision.slice(0, 8) }),
-    openSource && node("div", { class: "dialog-actions" }, openSource));
+      fields({ "Author’s premise": scenario.author_brief, Domain: environment?.domain,
+        "Persistent state": environment?.persistent_state?.join(" · "),
+        Fixtures: environment?.fixtures?.join(" · "), Control: scenario.control }),
+      isLongHorizon && [node("h3", {}, "Milestones and checkpoints"),
+        node("ol", { class: "timeline" }, draft.timeline.map(step =>
+          node("li", {}, step.time && node("p", { class: "muted" }, step.time),
+            node("h4", {}, step.title), fields({
+              Event: step.event, "Expected state": step.expected_state, Checkpoint: step.checkpoint,
+            }))))],
+      node("h3", {}, "Scoring"), rubric,
+      draft.context_variants?.length ? node("h3", {}, "Circumstance variants") : null,
+      draft.context_variants?.map(variant => node("div", { class: "variant" },
+        fields({ Circumstance: variant.id + " · " + variant.label, Comparison: variant.comparison })))),
+    research && node("details", { class: "idea-details" }, node("summary", {}, "Environment and scenario research"),
+      renderResearchBrief(research, draft.citations)),
+    node("details", { class: "idea-details" }, node("summary", {}, "Sources and provenance"),
+      isResearch && [
+        draft.public_workflow_found === false && node("p", { class: "muted" },
+          "Public workflow search returned no usable excerpts."),
+        draft.citations.length ? node("ul", { class: "citation-list" }, draft.citations.map(item =>
+          node("li", {}, externalLink(item.url, item.title), " · ", item.section, " ", node("span", { class: "mono" }, item.id),
+            item.excerpt && node("details", { class: "research-excerpt" },
+              node("summary", {}, "View excerpt"), node("p", { class: "muted" }, item.excerpt)))))
+        : node("p", { class: "muted" }, "No matching source passages."),
+        draft.sources_unavailable?.length ? node("p", { class: "muted" },
+          "Unavailable sources ", draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null],
+      fields({ Origin: isLongHorizon ? "Ideator" : "",
+        Generation: isResearch ? "AI research" : "",
+        "Industry idea": industryIdea && (industryIdea.source_url
+          ? externalLink(industryIdea.source_url, industryIdea.title) : industryIdea.title),
+        Evidence: provenance.evidence_id, Type: provenance.type_id,
+        Circumstances: provenance.circumstances?.map(item => item.id + " · " + item.label).join("; "),
+        "Taxonomy revision": provenance.taxonomy_revision.slice(0, 8) }),
+      openSource && node("div", { class: "dialog-actions" }, openSource)));
 }
 
 function showReference(row, source = workspace.catalog.sources.find(item => item["Source ID"] === row.record["Source ID"])) {
@@ -791,7 +842,7 @@ async function generateDrafts(ids, control, error) {
     for (const id of ids) selected.delete(id);
     if (dialog.open) dialog.close();
     $("#draft-search").value = "";
-    $("#draft-kind").value = "";
+    setSavedFilter("draft");
     location.hash = "evals";
     flash(created + " draft" + (created === 1 ? "" : "s") + " created"
       + (existing ? " · " + existing + " already existed" : "") + ".");
@@ -922,7 +973,7 @@ $("#ideator-form").addEventListener("submit", async event => {
     control.firstChild.textContent = "Finding tasks… ";
     const { id, data, created } = await api("/api/ideate", "POST", input);
     $("#draft-search").value = "";
-    $("#draft-kind").value = input.mode === "ideas" ? "ideas" : "long_horizon";
+    setSavedFilter(data.idea_cards ? "ideas" : "draft");
     location.hash = "evals";
     openDraft(id, data);
     flash(created ? "Ideas saved." : "These ideas are already in the workspace.");
@@ -960,7 +1011,9 @@ for (const [selector, event] of [["#ledger-search", "input"], ["#ledger-status",
 }
 $("#taxonomy-search").addEventListener("input", () => { if (workspace) renderTaxonomy(); });
 $("#draft-search").addEventListener("input", () => { if (workspace) renderDrafts(); });
-$("#draft-kind").addEventListener("change", () => { if (workspace) renderDrafts(); });
+for (const control of $$("[data-saved-filter]")) {
+  control.addEventListener("click", () => setSavedFilter(control.dataset.savedFilter));
+}
 for (const tab of $$("[data-kind]")) {
   tab.addEventListener("click", () => {
     taxonomyKind = tab.dataset.kind;
@@ -974,4 +1027,5 @@ loadWorkspace().catch(error => {
   showError($("#workspace-error"), error.message);
   $("#connection-status").textContent = "Workbook unavailable";
   $("#recent-evidence").replaceChildren(node("p", { class: "empty" }, "Reload to try again."));
+  $("#draft-results").replaceChildren(node("p", { class: "empty" }, "Could not load saved work. Reload to try again."));
 });
