@@ -35,6 +35,15 @@ CREATE TABLE IF NOT EXISTS industry_ideas (
     id TEXT PRIMARY KEY, industry TEXT NOT NULL, title TEXT NOT NULL,
     brief TEXT NOT NULL, source_url TEXT NOT NULL, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS conditions (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, statement TEXT NOT NULL,
+    basis TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS condition_incidents (
+    condition_id TEXT NOT NULL REFERENCES conditions(id) ON DELETE CASCADE,
+    incident_id TEXT NOT NULL REFERENCES incidents(id),
+    PRIMARY KEY (condition_id, incident_id)
+);
 CREATE INDEX IF NOT EXISTS incidents_status ON incidents(status, created_at);
 CREATE INDEX IF NOT EXISTS drafts_evidence ON drafts(evidence_id);
 """
@@ -91,3 +100,18 @@ def decode(row, fields):
 
 def incident(row):
     return decode(row, ("suggestions", "type_ids", "circumstance_ids"))
+
+
+def conditions(db, condition_id=None):
+    sql = """SELECT conditions.*, incident_id FROM conditions
+             JOIN condition_incidents ON condition_id=conditions.id"""
+    parameters = ()
+    if condition_id is not None:
+        sql += " WHERE conditions.id=?"
+        parameters = (condition_id,)
+    records = {}
+    for row in db.execute(sql + " ORDER BY title COLLATE NOCASE, conditions.id, incident_id", parameters):
+        record = dict(row)
+        incident_id = record.pop("incident_id")
+        records.setdefault(row["id"], {**record, "incident_ids": []})["incident_ids"].append(incident_id)
+    return list(records.values())

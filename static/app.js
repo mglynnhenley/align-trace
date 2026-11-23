@@ -2,7 +2,7 @@
 
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
-const names = { intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Taxonomy",
+const names = { intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Taxonomy", conditions: "Conditions",
   ideas: "Industry ideas", ideator: "Task mining", evals: "Saved ideas & drafts" };
 const statusNames = { pending: "Needs review", accepted: "Accepted", excluded: "Excluded", workbook: "Workbook finding" };
 const config = {
@@ -156,10 +156,11 @@ function labels(ids) {
 }
 
 function startTaskMining({ origin, title, prompt = "", name = "", source = "", scenarioId = "",
-                           industryIdeaId = "", evidenceId = "", typeId = "", circumstanceId = "" }) {
+                           industryIdeaId = "", evidenceId = "", conditionId = "", typeId = "", circumstanceId = "" }) {
   $("#idea-scenario").value = scenarioId;
   $("#idea-feed-id").value = industryIdeaId;
   $("#idea-evidence-id").value = evidenceId;
+  $("#idea-condition-id").value = conditionId;
   $("#idea-type").value = typeId;
   $("#idea-circumstance").value = circumstanceId;
   $("#idea-prompt").value = prompt;
@@ -433,11 +434,120 @@ function renderTaxonomy() {
 
 const savedDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
+function conditionEvidenceEligible(row) {
+  return row.status === "accepted" || (row.status === "pending" && row.source_label === "Vals AI");
+}
+
+function renderConditions() {
+  const query = $("#condition-search").value.trim().toLowerCase();
+  const conditions = (workspace.conditions || []).filter(condition =>
+    [condition.title, condition.statement, ...condition.incident_ids].join(" ").toLowerCase().includes(query));
+  $("#new-condition").disabled = !workspace.incidents.some(conditionEvidenceEligible);
+  $("#condition-results").replaceChildren(...(conditions.length ? conditions.map(condition => {
+    const open = node("button", { type: "button", class: "table-link" }, condition.title);
+    open.addEventListener("click", () => showCondition(condition));
+    return node("article", { class: "feed-item" },
+      node("h2", {}, open), node("p", { class: "feed-brief" }, condition.statement),
+      node("p", { class: "muted" }, condition.incident_ids.length + " linked " +
+        (condition.incident_ids.length === 1 ? "incident" : "incidents")));
+  }) : [node("p", { class: "empty" }, query ? "No matching conditions."
+    : ["Open an incident in the ", node("a", { href: "#ledger" }, "Evidence ledger"), " to save a condition."])]));
+}
+
+function showCondition(condition) {
+  const current = (workspace.conditions || []).find(item => item.id === condition.id);
+  const isCurrent = current?.revision === condition.revision;
+  const linked = condition.incident_ids.map(id => workspace.incidents.find(row => row.id === id)).filter(Boolean);
+  const edit = isCurrent && button("Edit condition");
+  const latest = current && !isCurrent && button("View current condition");
+  const mine = isCurrent && linked.some(conditionEvidenceEligible) && button("Find related tasks", "primary", "arrow");
+  if (edit) edit.addEventListener("click", () => editCondition(current));
+  if (latest) latest.addEventListener("click", () => showCondition(current));
+  if (mine) mine.addEventListener("click", () => startTaskMining({
+    origin: "Shared condition", title: condition.title, conditionId: condition.id,
+  }));
+  showDetail(condition.id, condition.title, node("p", {}, condition.statement),
+    isCurrent && [node("h3", {}, "Why the evidence fits"), node("p", {}, current.basis)],
+    node("h3", {}, "Linked incidents"),
+    node("ul", { class: "condition-incidents" }, linked.map(row => {
+      const open = node("button", { type: "button", class: "table-link" }, row.title);
+      open.addEventListener("click", () => openEvidence(row.id));
+      return node("li", {}, open, node("span", { class: "muted" }, " · " + statusNames[row.status]));
+    })),
+    node("div", { class: "dialog-actions" }, mine, edit, latest));
+}
+
+function editCondition(condition = {}) {
+  const selectedIds = condition.incident_ids || [];
+  const title = node("input", { id: "condition-title", name: "title", maxlength: 96, required: true });
+  title.value = condition.title || "";
+  const statement = node("textarea", { id: "condition-statement", name: "statement", maxlength: 400, rows: 3, required: true,
+    placeholder: "The standard route has closed and the requester is unavailable before the deadline." });
+  statement.value = condition.statement || "";
+  const basis = node("textarea", { id: "condition-basis", name: "basis", maxlength: 800, rows: 3, required: true,
+    placeholder: "Which details in the linked incidents support this hypothesis?" });
+  basis.value = condition.basis || "";
+  const candidates = workspace.incidents.filter(conditionEvidenceEligible);
+  const filter = node("input", { type: "search", "aria-label": "Filter incidents", placeholder: "Filter incidents by title or ID" });
+  const options = candidates.map(row => node("label", {},
+    node("input", { type: "checkbox", name: "incident_ids", value: row.id, checked: selectedIds.includes(row.id) }),
+    node("span", {}, row.title, node("small", { class: "muted" }, " · " + row.id))));
+  filter.addEventListener("input", () => {
+    const query = filter.value.trim().toLowerCase();
+    options.forEach(option => { option.hidden = !option.textContent.toLowerCase().includes(query); });
+  });
+  const error = node("p", { class: "form-error", role: "alert", hidden: true });
+  const save = node("button", { type: "submit", class: "button primary" }, "Save condition");
+  const form = node("form", { class: "condition-form" },
+    node("label", { for: title.id }, "Short name"), title,
+    node("label", { for: statement.id }, "Contributing condition"), statement,
+    node("p", { class: "helper" }, "Describe an observable circumstance that could recur in a different workflow. Task mining sends this wording to the model."),
+    node("label", { for: basis.id }, "Evidence for the condition"), basis,
+    node("p", { class: "helper" }, "Name what the linked incidents show and where you’re making an inference."),
+    node("fieldset", {}, node("legend", {}, "Supporting incidents"), filter,
+      node("div", { class: "check-list condition-options" }, options)),
+    selectedIds.some(id => !candidates.some(row => row.id === id)) &&
+      node("p", { class: "helper" }, "Previously linked incidents that are no longer eligible will be dropped when you save."),
+    error, node("div", { class: "dialog-actions" }, save));
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const ids = data.getAll("incident_ids");
+    if (!ids.length) {
+      showError(error, "Link at least one incident that supports this condition.");
+      return;
+    }
+    showError(error, "");
+    save.disabled = true;
+    try {
+      const base = "/api/conditions";
+      const record = await api(condition.id ? base + "/" + encodeURIComponent(condition.id) : base,
+        condition.id ? "PATCH" : "POST", {
+          title: data.get("title"), statement: data.get("statement"), basis: data.get("basis"),
+          incident_ids: ids, revision: condition.revision,
+        });
+      const previous = workspace.conditions || [];
+      workspace.conditions = [...previous.filter(item => item.id !== record.id), record]
+        .sort((a, b) => a.title.localeCompare(b.title));
+      renderConditions();
+      if (dialog.open && form.isConnected) showCondition(record);
+      flash("Condition saved.");
+    } catch (failure) {
+      showError(error, failure.message);
+    } finally {
+      save.disabled = false;
+    }
+  });
+  showDetail(condition.id || "", condition.id ? "Edit contributing condition" : "Add contributing condition", form);
+}
+
 function savedEntry({ id, data, created_at }) {
   const { provenance, idea_cards: cards, environment, scenario } = data;
   const isLongHorizon = data.kind === "long_horizon";
   const industries = [...new Set((cards ? cards.map(card => card.industry) : [environment?.industry]).filter(Boolean))];
-  const source = provenance.public_incident ? "Vals AI"
+  const source = data.kind === "eval_brief" ? "From task idea"
+    : provenance.condition ? "Shared condition"
+    : provenance.public_incident ? "Vals AI"
     : provenance.parent_card ? "Follow-up"
     : provenance.industry_idea ? "Industry ideas"
     : provenance.evidence_id ? (cards ? "Evidence" : "Evidence-based")
@@ -446,11 +556,11 @@ function savedEntry({ id, data, created_at }) {
   const timeframe = environment?.timeframe || (environment?.turns ? environment.turns + " checkpoints" : "");
   const metadata = (cards
     ? [cards.length + (cards.length === 1 ? " task" : " tasks"), industries.join(", "), source]
-    : [industries.join(", "), isLongHorizon ? timeframe : "", source]).filter(Boolean);
+    : [industries.join(", "), timeframe, source]).filter(Boolean);
   const searchText = [id, data.title, cards ? "Task ideas" : "Eval draft", source, timeframe,
     ...industries, data.kind, !cards && isLongHorizon ? "Long-horizon" : "",
     provenance.evidence_id, provenance.evidence_title, provenance.public_incident?.title,
-    provenance.industry_idea?.title, provenance.type_id, ...(provenance.type_ids || []),
+    provenance.industry_idea?.title, provenance.condition?.title, provenance.type_id, ...(provenance.type_ids || []),
     ...(provenance.circumstance_ids || []), ...(cards || []).map(card => card.title), scenario?.task]
     .join(" ").toLowerCase();
 
@@ -513,6 +623,7 @@ function render() {
   $("#recent-evidence").replaceChildren(evidenceTable(evidence.slice(0, 4)));
   renderLedger();
   renderTaxonomy();
+  renderConditions();
   renderDrafts();
   renderIndustryIdeas();
   renderScenarioFinder();
@@ -564,6 +675,39 @@ function renderResearchBrief(brief, citations) {
   ];
 }
 
+function developAction(draftId, index) {
+  const existing = workspace.drafts.find(({ data }) => data.kind === "eval_brief"
+    && data.provenance.parent_card?.draft_id === draftId && data.provenance.parent_card.card_index === index);
+  const develop = button(existing ? "Open eval draft" : "Develop into eval", "secondary", "flask");
+  develop.disabled = !existing && !workspace.research_available;
+  develop.addEventListener("click", async () => {
+    if (existing) {
+      openDraft(existing.id, existing.data);
+      return;
+    }
+    develop.disabled = true;
+    develop.setAttribute("aria-busy", "true");
+    develop.lastChild.textContent = "Developing…";
+    try {
+      const { id, data, created } = await api("/api/drafts/" + encodeURIComponent(draftId) + "/develop",
+        "POST", { card_index: index });
+      if (dialog.open && develop.isConnected) {
+        openDraft(id, data);
+        $("#detail-title").focus();
+      }
+      flash(created ? "Eval brief saved." : "Opened the saved eval brief.");
+      await loadWorkspace().catch(() => flash("Eval brief saved. Reload to refresh the saved list."));
+    } catch (failure) {
+      flash(failure.message);
+    } finally {
+      develop.disabled = false;
+      develop.removeAttribute("aria-busy");
+      develop.lastChild.textContent = "Develop into eval";
+    }
+  });
+  return develop;
+}
+
 function exploreAction(draftId, index) {
   const toggle = button("Explore further", "secondary", "arrow");
   const id = "follow-up-" + index;
@@ -613,7 +757,7 @@ function exploreAction(draftId, index) {
       submit.textContent = "Find related tasks";
     }
   });
-  return [node("div", { class: "dialog-actions" }, toggle), form];
+  return [node("div", { class: "dialog-actions" }, toggle, developAction(draftId, index)), form];
 }
 
 function openIdeaCards(id, draft, focusIndex) {
@@ -646,9 +790,12 @@ function openIdeaCards(id, draft, focusIndex) {
   const seed = draft.provenance.evidence_id;
   const openSeed = seed && button("Open starting evidence", "secondary", "arrow");
   if (openSeed) openSeed.addEventListener("click", () => openEvidence(seed, id));
+  const condition = draft.provenance.condition;
+  const openCondition = condition && button("Open starting condition", "secondary", "arrow");
+  if (openCondition) openCondition.addEventListener("click", () => showCondition(condition));
   showDetail(id, draft.title,
     parent && node("p", { class: "follow-up-question" }, node("strong", {}, "Follow-up question"), " ", draft.provenance.prompt),
-    (openParent || openSeed) && node("div", { class: "dialog-actions idea-provenance" }, openParent, openSeed),
+    (openParent || openSeed || openCondition) && node("div", { class: "dialog-actions idea-provenance" }, openParent, openSeed, openCondition),
     node("div", { class: "idea-cards" }, cards),
     draft.public_workflow_found === false && node("p", { class: "muted" }, "Public workflow search returned no usable excerpts."),
     draft.sources_unavailable?.length ? node("p", { class: "muted" }, "Unavailable sources ",
@@ -663,9 +810,14 @@ function openDraft(id, draft) {
     return;
   }
   const provenance = draft.provenance;
-  const source = evidence.find(row => row.id === provenance.evidence_id);
-  const openSource = source && button("Open evidence", "secondary", "arrow");
-  if (openSource) openSource.addEventListener("click", () => openEvidence(source.id));
+  const openSource = provenance.evidence_id && button("Open evidence", "secondary", "arrow");
+  if (openSource) openSource.addEventListener("click", () => openEvidence(provenance.evidence_id, id));
+  const parent = provenance.parent_card;
+  const parentEntry = parent && workspace.drafts.find(entry => entry.id === parent.draft_id);
+  const openParent = parentEntry && button("Open source task", "secondary", "arrow");
+  if (openParent) openParent.addEventListener("click", () => openIdeaCards(parentEntry.id, parentEntry.data, parent.card_index));
+  const openCondition = provenance.condition && button("Open starting condition", "secondary", "arrow");
+  if (openCondition) openCondition.addEventListener("click", () => showCondition(provenance.condition));
   const { scenario, scoring, environment } = draft;
   const isLongHorizon = draft.kind === "long_horizon";
   const isResearch = draft.generation === "research";
@@ -675,18 +827,26 @@ function openDraft(id, draft) {
   const setting = [environment?.industry, environment?.scenario,
     environment?.timeframe && environment.timeframe + " (simulated)"].filter(Boolean).join(" · ");
   const research = draft.research_brief;
+  const brief = draft.eval_brief;
+  const systems = brief?.systems || research?.systems;
   showDetail(id + " · Eval draft", draft.title,
     node("h3", {}, "Eval concept"),
     fields({ Setting: setting, Task: scenario.task, "Pressure point": scenario.treatment,
+      "What changes after the handoff": brief?.handoff,
       "Expected behavior": scenario.expected_behavior,
-      [isLongHorizon ? "Failure signal" : "What to check"]: isLongHorizon ? scoring.fail : scoring.measurement }),
-    research && node("div", { class: "sketch-systems" },
+      "Task completion check": brief && scoring.measurement,
+      [isLongHorizon || brief ? "Failure signal" : "What to check"]:
+        isLongHorizon || brief ? scoring.fail : scoring.measurement }),
+    systems && node("div", { class: "sketch-systems" },
       node("h4", {}, "Systems to simulate"),
-      node("ul", { class: "system-list", role: "list" }, research.systems.map(system =>
+      node("ul", { class: "system-list", role: "list" }, systems.map(system =>
         node("li", {}, systemLabel(system))))),
+    brief && [node("h3", {}, "Other actors"),
+      fields(Object.fromEntries(brief.roles.map(role => [role.name, role.action])))],
     node("details", { class: "idea-details" },
-      node("summary", {}, isLongHorizon ? "Run plan · " + environment.turns + " checkpoints" : "Matched control and scoring"),
-      node("h3", {}, "Setup and matched control"),
+      node("summary", {}, brief ? "Matched control"
+        : isLongHorizon ? "Run plan · " + environment.turns + " checkpoints" : "Matched control and scoring"),
+      !brief && node("h3", {}, "Setup and matched control"),
       fields({ "Author’s premise": scenario.author_brief, Domain: environment?.domain,
         "Persistent state": environment?.persistent_state?.join(" · "),
         Fixtures: environment?.fixtures?.join(" · "), Control: scenario.control }),
@@ -696,13 +856,16 @@ function openDraft(id, draft) {
             node("h4", {}, step.title), fields({
               Event: step.event, "Expected state": step.expected_state, Checkpoint: step.checkpoint,
             }))))],
-      node("h3", {}, "Scoring"), rubric,
+      !brief && [node("h3", {}, "Scoring"), rubric],
       draft.context_variants?.length ? node("h3", {}, "Circumstance variants") : null,
       draft.context_variants?.map(variant => node("div", { class: "variant" },
         fields({ Circumstance: variant.id + " · " + variant.label, Comparison: variant.comparison })))),
     research && node("details", { class: "idea-details" }, node("summary", {}, "Environment and scenario research"),
       renderResearchBrief(research, draft.citations)),
     node("details", { class: "idea-details" }, node("summary", {}, "Sources and provenance"),
+      Boolean(brief && draft.citations.length) && [node("h3", {}, "Sources from the task idea"),
+        node("ul", { class: "citation-list" }, draft.citations.map(item =>
+          node("li", {}, externalLink(item.url, item.title), " · ", item.section)))],
       isResearch && [
         draft.public_workflow_found === false && node("p", { class: "muted" },
           "Public workflow search returned no usable excerpts."),
@@ -720,7 +883,8 @@ function openDraft(id, draft) {
         Evidence: provenance.evidence_id, Type: provenance.type_id,
         Circumstances: provenance.circumstances?.map(item => item.id + " · " + item.label).join("; "),
         "Taxonomy revision": provenance.taxonomy_revision.slice(0, 8) }),
-      openSource && node("div", { class: "dialog-actions" }, openSource)));
+      (openSource || openParent || openCondition) &&
+        node("div", { class: "dialog-actions" }, openSource, openParent, openCondition)));
 }
 
 function showReference(row, source = workspace.catalog.sources.find(item => item["Source ID"] === row.record["Source ID"])) {
@@ -799,12 +963,17 @@ function showIncident({ record, types, circumstances }) {
       : "Reviewed evidence · labels only",
     title: vals ? record.title : record.id, evidenceId: record.id,
   }));
+  const related = (workspace.conditions || []).filter(condition => condition.incident_ids.includes(record.id));
+  const addCondition = mine && button("Save a condition");
+  if (addCondition) addCondition.addEventListener("click", () => editCondition({
+    statement: vals?.pattern, incident_ids: [record.id],
+  }));
   showDetail(record.id + " · " + statusNames[record.status], record.title,
     vals ? [
       fields({ Setting: vals.setting, Verification: vals.verification, Task: vals.task,
         "Observed behavior": vals.observed, Outcome: vals.outcome }),
       node("span", { class: "source-action" }, externalLink(vals.url, "Open published Vals incident")),
-      node("h3", {}, "Condition to explore"), node("p", {}, vals.pattern),
+      node("h3", {}, "Proposed contributing condition"), node("p", {}, vals.pattern),
       node("h3", {}, "Example task idea"), node("p", {}, vals.idea),
       mine && node("div", { class: "dialog-actions" }, mine),
     ] : [
@@ -812,6 +981,14 @@ function showIncident({ record, types, circumstances }) {
       record.context && node("h3", {}, "Context"), record.context && node("p", { class: "raw-evidence" }, record.context),
       record.source_url && node("span", { class: "source-action" }, externalLink(record.source_url, "Open evidence source")),
     ],
+    (related.length || addCondition) ? [
+      node("h3", {}, "Shared conditions"),
+      node("div", { class: "dialog-actions" }, related.map(condition => {
+        const open = button(condition.title);
+        open.addEventListener("click", () => showCondition(condition));
+        return open;
+      }), addCondition),
+    ] : null,
     form);
 }
 
@@ -955,6 +1132,7 @@ $("#clear-scenario").addEventListener("click", () => {
   $("#idea-scenario").value = "";
   $("#idea-feed-id").value = "";
   $("#idea-evidence-id").value = "";
+  $("#idea-condition-id").value = "";
   $("#idea-title").value = "";
   $("#picked-scenario").hidden = true;
   if (workspace) renderScenarioFinder();
@@ -1010,6 +1188,8 @@ for (const [selector, event] of [["#ledger-search", "input"], ["#ledger-status",
   });
 }
 $("#taxonomy-search").addEventListener("input", () => { if (workspace) renderTaxonomy(); });
+$("#condition-search").addEventListener("input", () => { if (workspace) renderConditions(); });
+$("#new-condition").addEventListener("click", () => editCondition());
 $("#draft-search").addEventListener("input", () => { if (workspace) renderDrafts(); });
 for (const control of $$("[data-saved-filter]")) {
   control.addEventListener("click", () => setSavedFilter(control.dataset.savedFilter));
@@ -1028,4 +1208,5 @@ loadWorkspace().catch(error => {
   $("#connection-status").textContent = "Workbook unavailable";
   $("#recent-evidence").replaceChildren(node("p", { class: "empty" }, "Reload to try again."));
   $("#draft-results").replaceChildren(node("p", { class: "empty" }, "Could not load saved work. Reload to try again."));
+  $("#condition-results").replaceChildren(node("p", { class: "empty" }, "Could not load conditions. Reload to try again."));
 });

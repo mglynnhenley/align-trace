@@ -42,6 +42,7 @@
       <a href="#intake" data-nav="intake"><svg><use href="#i-inbox"></use></svg> Evidence intake</a>
       <a href="#ledger" data-nav="ledger"><svg><use href="#i-ledger"></use></svg> Evidence ledger <span class="nav-count" id="pending-count" hidden></span></a>
       <a href="#taxonomy" data-nav="taxonomy"><svg><use href="#i-layers"></use></svg> Taxonomy</a>
+      <a href="#conditions" data-nav="conditions"><svg><use href="#i-ledger"></use></svg> Conditions</a>
       <a href="#ideas" data-nav="ideas"><svg><use href="#i-file"></use></svg> Industry ideas</a>
       <a href="#ideator" data-nav="ideator"><svg><use href="#i-idea"></use></svg> Task mining</a>
       <a href="#evals" data-nav="evals"><svg><use href="#i-flask"></use></svg> Saved ideas &amp; drafts</a>
@@ -162,6 +163,7 @@
               <input type="hidden" name="scenario_id" id="idea-scenario">
               <input type="hidden" name="industry_idea_id" id="idea-feed-id">
               <input type="hidden" name="evidence_id" id="idea-evidence-id">
+              <input type="hidden" name="condition_id" id="idea-condition-id">
               <input type="hidden" name="mode" value="ideas">
               <input type="hidden" name="title" id="idea-title">
               <div class="picked-scenario" id="picked-scenario" hidden>
@@ -184,7 +186,7 @@
                 <p class="helper">Research sends the brief and relevant public excerpts to OpenRouter.</p>
               </details>
               <p id="idea-error" class="form-error" role="alert" hidden></p>
-              <div class="form-footer"><span class="muted">Results appear in Saved ideas &amp; drafts</span><button type="submit" class="button primary" disabled>Find tasks <svg><use href="#i-arrow"></use></svg></button></div>
+              <div class="form-footer"><a href="#conditions" class="text-action">Browse shared conditions</a><button type="submit" class="button primary" disabled>Find tasks <svg><use href="#i-arrow"></use></svg></button></div>
             </form>
           </section>
           <section class="panel compact scenario-finder" aria-labelledby="finder-heading">
@@ -226,6 +228,18 @@
           </div>
           <div class="catalog-meta" id="catalog-meta"></div>
           <div id="taxonomy-results"></div>
+        </section>
+      </section>
+      <section data-view="conditions" class="view" hidden>
+        <div class="page-head">
+          <div><h1>Contributing conditions</h1><p>Record the circumstances that may have contributed to misalignment, then look for them in other workflows.</p></div>
+          <button class="button primary" type="button" id="new-condition" disabled><svg aria-hidden="true"><use href="#i-plus"></use></svg> Add condition</button>
+        </div>
+        <section class="panel" aria-label="Shared conditions">
+          <div class="toolbar">
+            <label class="search"><svg aria-hidden="true"><use href="#i-search"></use></svg><input id="condition-search" type="search" aria-label="Search conditions" placeholder="Search conditions or incident IDs"></label>
+          </div>
+          <div id="condition-results"><p class="empty">Loading conditions…</p></div>
         </section>
       </section>
       <section data-view="evals" class="view" hidden>

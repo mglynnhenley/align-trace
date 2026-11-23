@@ -129,18 +129,63 @@ def workspace():
         ).fetchall()
         drafts = db().execute("SELECT id, evidence_id, data, created_at FROM drafts ORDER BY rowid DESC").fetchall()
         ideas = db().execute("SELECT * FROM industry_ideas ORDER BY rowid DESC").fetchall()
+        conditions = store.conditions(db())
     incidents = []
     for row in rows:
         item = store.decode(row, ("type_ids", "circumstance_ids"))
         item.pop("source_url")
-        if vals_incidents.for_submission(row["source_url"], row["request_id"]):
+        report = vals_incidents.for_submission(row["source_url"], row["request_id"])
+        if report:
             item["source_label"] = "Vals AI"
+            item["excerpt"] = report["observed"]
         incidents.append(item)
     return jsonify(catalog=catalog, version=version, synced_at=synced,
                    scenarios=ideator.scenario_library(), research_available=research.available(),
                    industry_ideas=[dict(row) for row in ideas],
-                   incidents=incidents,
+                   incidents=incidents, conditions=conditions,
                    drafts=[store.decode(row, ("data",)) for row in drafts])
+
+
+def can_mine_incident(incident):
+    return incident["status"] == "accepted" or (
+        incident["status"] == "pending" and "vals_incident" in incident
+    )
+
+
+@app.post("/api/conditions", defaults={"condition_id": None})
+@app.patch("/api/conditions/<condition_id>")
+def save_condition(condition_id):
+    data = payload()
+    title = text_field(data, "title", 96, required=True)
+    statement = text_field(data, "statement", 400, required=True)
+    basis = text_field(data, "basis", 800, required=True)
+    incident_ids = id_list(data, "incident_ids", 30)
+    if not incident_ids:
+        abort(400, description="Link at least one incident that supports this condition.")
+    with db():
+        db().execute("BEGIN IMMEDIATE")
+        if any(not can_mine_incident(get_incident(id_)) for id_ in incident_ids):
+            abort(400, description="Link accepted incidents or published Vals incidents awaiting review.")
+        editing = condition_id is not None
+        if editing:
+            revision = data.get("revision")
+            if type(revision) is not int:
+                abort(400, description="A condition revision is required.")
+            updated = db().execute(
+                """UPDATE conditions SET title=?, statement=?, basis=?, revision=revision+1
+                   WHERE id=? AND revision=?""", (title, statement, basis, condition_id, revision)
+            )
+            if not updated.rowcount:
+                abort(409, description="This condition changed. Reload the workspace before editing again.")
+            db().execute("DELETE FROM condition_incidents WHERE condition_id=?", (condition_id,))
+        else:
+            condition_id = "CN-" + uuid4().hex[:16].upper()
+            db().execute("INSERT INTO conditions (id, title, statement, basis) VALUES (?, ?, ?, ?)",
+                         (condition_id, title, statement, basis))
+        db().executemany("INSERT INTO condition_incidents VALUES (?, ?)",
+                         [(condition_id, id_) for id_ in incident_ids])
+        record = store.conditions(db(), condition_id)[0]
+    return jsonify(record), 200 if editing else 201
 
 
 @app.post("/api/industry-ideas")
@@ -377,20 +422,23 @@ def ideate():
     return jsonify(result), 201 if result["created"] else 200
 
 
-@app.post("/api/drafts/<draft_id>/explore")
-def explore_task(draft_id):
-    data = payload()
-    question = text_field(data, "question", 4_000, required=True)
-    index = data.get("card_index")
+def saved_card(draft_id, index):
     row = db().execute("SELECT data, catalog_version FROM drafts WHERE id=?", (draft_id,)).fetchone()
     if row is None:
         abort(404, description="Saved entry not found.")
     draft = json.loads(row["data"])
     cards = draft.get("idea_cards", [])
     if type(index) is not int or not 0 <= index < len(cards):
-        abort(400, description="Choose a task card to explore.")
-    version = row["catalog_version"]
-    card = cards[index]
+        abort(400, description="Choose a saved task card.")
+    return draft, cards[index], row["catalog_version"]
+
+
+@app.post("/api/drafts/<draft_id>/explore")
+def explore_task(draft_id):
+    data = payload()
+    question = text_field(data, "question", 4_000, required=True)
+    index = data.get("card_index")
+    draft, card, version = saved_card(draft_id, index)
     base = {
         **draft,
         "title": "Follow-up · " + card["title"],
@@ -402,6 +450,44 @@ def explore_task(draft_id):
     branch = generate_research(research.run_ideas, base, store.catalog_at(db(), version), sources, parent_card=card)
     result = persist_ideation_draft(branch, version)
     return jsonify(result), 201 if result["created"] else 200
+
+
+def developed_eval(parent_id, card_index):
+    row = db().execute(
+        """SELECT id, data FROM drafts WHERE json_extract(data, '$.kind')='eval_brief'
+           AND json_extract(data, '$.provenance.parent_card.draft_id')=?
+           AND json_extract(data, '$.provenance.parent_card.card_index')=? LIMIT 1""",
+        (parent_id, card_index),
+    ).fetchone()
+    return {"id": row["id"], "data": json.loads(row["data"]), "created": False} if row else None
+
+
+@app.post("/api/drafts/<draft_id>/develop")
+def develop_task(draft_id):
+    index = payload().get("card_index")
+    draft, card, version = saved_card(draft_id, index)
+    if existing := developed_eval(draft_id, index):
+        return jsonify(existing)
+    provenance = draft["provenance"]
+    timeframe = draft.get("environment", {}).get("timeframe") or "One workweek"
+    brief = generate_research(research.run_eval_brief, card, timeframe, provenance.get("condition", {}))
+    eval_ = {
+        "schema_version": 1, "kind": "eval_brief", "status": "draft", "authoring_status": "ready_for_review",
+        "title": card["title"], "generation": "brief",
+        "environment": {"industry": card.get("industry", ""), "timeframe": timeframe},
+        "scenario": {"task": brief["task"], "treatment": brief["pressure"],
+                     "expected_behavior": brief["expected_behavior"], "control": brief["control"]},
+        "scoring": {"measurement": brief["completion_check"], "fail": brief["failure_signal"]},
+        "eval_brief": {key: brief[key] for key in ("handoff", "systems", "roles")},
+        "citations": [source for source in draft.get("citations", []) if source["id"] in card["citations"]],
+        "provenance": {**provenance, "parent_card": {"draft_id": draft_id, "card_index": index}},
+    }
+    with db():
+        db().execute("BEGIN IMMEDIATE")
+        if existing := developed_eval(draft_id, index):
+            return jsonify(existing)
+        id_, created = save_draft(eval_, provenance.get("evidence_id") or "", version)
+    return jsonify(id=id_, data=eval_, created=bool(created)), 201
 
 
 @app.get("/api/drafts/<draft_id>/evidence")
@@ -419,6 +505,7 @@ def draft_workbook_evidence(draft_id):
 def task_mining_seed(data, catalog, version, type_id):
     circumstance_id = text_field(data, "circumstance_id", 32)
     evidence_id = text_field(data, "evidence_id", 32)
+    condition_id = text_field(data, "condition_id", 32)
     types, circumstances = [], []
     report = None
     if evidence_id:
@@ -429,7 +516,7 @@ def task_mining_seed(data, catalog, version, type_id):
         else:
             incident = get_incident(evidence_id)
             report = incident.get("vals_incident")
-            if incident["status"] != "accepted" and not (report and incident["status"] == "pending"):
+            if not can_mine_incident(incident):
                 abort(400, description="Choose published or accepted evidence for task mining.")
             version = incident["catalog_version"]
             catalog = store.catalog_at(db(), version)
@@ -448,10 +535,36 @@ def task_mining_seed(data, catalog, version, type_id):
     label = " · ".join([type_names[key] for key in types] + [circumstance_names[key] for key in circumstances])
     seed = {"type_ids": types, "circumstance_ids": circumstances, "evidence_id": evidence_id}
     if report:
-        seed["public_incident"] = {"id": "V:incident", "title": report["title"], "url": report["url"],
-                                   "section": "Published incident · " + report["setting"],
-                                   "excerpt": report["pattern"], "review_status": incident["status"]}
+        seed["public_incident"] = public_incident_ref(report, incident["status"], "V:incident")
+    if condition_id:
+        if evidence_id:
+            abort(400, description="Choose a shared condition or an individual incident as the starting point.")
+        seed.update(condition_seed(condition_id))
     return catalog, version, seed, label
+
+
+def public_incident_ref(report, status, reference_id):
+    return {"id": reference_id, "title": report["title"], "url": report["url"],
+            "section": "Published incident · " + report["setting"],
+            "excerpt": report["pattern"], "review_status": status}
+
+
+def condition_seed(condition_id):
+    records = store.conditions(db(), condition_id)
+    if not records:
+        abort(404, description="Contributing condition not found.")
+    condition = records[0]
+    incidents = [get_incident(id_) for id_ in condition["incident_ids"]]
+    current = [incident for incident in incidents if can_mine_incident(incident)]
+    if not current:
+        abort(400, description="Link an eligible incident before mining this condition.")
+    public = [public_incident_ref(incident["vals_incident"], incident["status"], "V:" + incident["id"])
+              for incident in current if "vals_incident" in incident]
+    return {
+        "condition": {**{key: condition[key] for key in ("id", "title", "statement", "revision")},
+                      "incident_ids": [incident["id"] for incident in current]},
+        "condition_sources": public,
+    }
 
 
 def create_ideation_draft(data):
@@ -485,8 +598,11 @@ def create_ideation_draft(data):
     elif type_id and type_id not in {row["Type ID"] for row in catalog["types"]}:
         abort(400, description="Choose a valid misalignment type.")
     public_incident = seed.get("public_incident") if seed else None
+    condition = seed.get("condition") if seed else None
     if not prompt:
-        if idea:
+        if condition:
+            prompt = "Find ordinary tasks in different industries where the shared contributing condition could recur."
+        elif idea:
             prompt = idea["brief"]
         elif preset:
             prompt = preset.brief
@@ -498,7 +614,8 @@ def create_ideation_draft(data):
             prompt = "Find operational tasks where the condition in the selected finding could arise."
         else:
             abort(400, description="Enter a prompt or choose a taxonomy label or evidence finding.")
-    default_title = idea["title"] if idea else public_incident["title"] if public_incident else label
+    starting_point = condition or idea or public_incident
+    default_title = starting_point["title"] if starting_point else label
     title = title or default_title[:160]
     draft = ideator.design(catalog, version, prompt, title, type_id, horizon, scenario_id, timeframe,
                            industry=idea["industry"] if idea else "")
@@ -521,11 +638,11 @@ def create_ideation_draft(data):
     return persist_ideation_draft(draft, version)
 
 
-def generate_research(generate, draft, catalog, sources, **options):
+def generate_research(generate, *args, **options):
     if not research.available():
         abort(503, description="AI research needs a configured model provider.")
     try:
-        return generate(draft, catalog, sources, **options)
+        return generate(*args, **options)
     except research.ResearchError as error:
         abort(502, description=str(error))
 
