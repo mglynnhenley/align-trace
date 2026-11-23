@@ -3,7 +3,7 @@
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
 const names = { intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Taxonomy", conditions: "Conditions",
-  ideas: "Industry ideas", ideator: "Task mining", evals: "Saved ideas & drafts" };
+  ideas: "Industry ideas", ideator: "Task mining", evals: "Saved ideas & drafts", faq: "FAQ" };
 const statusNames = { pending: "Needs review", accepted: "Accepted", excluded: "Excluded", workbook: "Workbook finding" };
 const config = {
   types: ["Type ID", "Name", "Parent category"],

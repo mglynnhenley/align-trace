@@ -46,6 +46,7 @@
       <a href="#ideas" data-nav="ideas"><svg><use href="#i-file"></use></svg> Industry ideas</a>
       <a href="#ideator" data-nav="ideator"><svg><use href="#i-idea"></use></svg> Task mining</a>
       <a href="#evals" data-nav="evals"><svg><use href="#i-flask"></use></svg> Saved ideas &amp; drafts</a>
+      <a href="#faq" data-nav="faq"><svg aria-hidden="true"><use href="#i-chat"></use></svg> FAQ</a>
     </nav>
     <div class="sidebar-footer">
       <a href="{{ workbook_url }}/edit" target="_blank" rel="noopener noreferrer">Source workbook <svg><use href="#i-external"></use></svg></a>
@@ -260,6 +261,53 @@
           <p id="draft-count" class="sr-only" role="status"></p>
           <div id="draft-results"><p class="empty">Loading saved work…</p></div>
         </section>
+      </section>
+      <section data-view="faq" class="view faq" hidden>
+        <div class="page-head">
+          <div><h1>FAQ</h1><p>AlignTrace helps you turn evidence of AI misalignment into ideas for tasks worth evaluating.</p></div>
+        </div>
+        <div class="panel faq-list">
+          <details open>
+            <summary>How do I try it?</summary>
+            <div class="faq-answer">
+              <ol>
+                <li>Open a saved condition, such as <strong>Completion reports without check records</strong>, in <a href="#conditions">Conditions</a>. You can also start from a published finding in the <a href="#ledger">Evidence ledger</a>.</li>
+                <li>Click <strong>Find related tasks</strong>, then <strong>Find tasks</strong>. Open a card’s <strong>Eval sketch</strong> to see what you could test.</li>
+                <li>Choose <strong>Develop into eval</strong> for a short brief, or <strong>Explore further</strong> to ask a follow-up and get more ideas.</li>
+              </ol>
+            </div>
+          </details>
+          <details>
+            <summary>How do I add or review an incident?</summary>
+            <div class="faq-answer">
+              <p>In <a href="#intake">Evidence intake</a>, paste a report or choose <strong>Extract from link</strong> to preview a public web page and select what to submit. In the <a href="#ledger">Evidence ledger</a>, open the submission, confirm the suggested labels, and click <strong>Accept evidence</strong>.</p>
+            </div>
+          </details>
+          <details>
+            <summary>What makes a good contributing condition?</summary>
+            <div class="faq-answer">
+              <p>Describe a circumstance you could observe in another workflow. For example, a form lets someone sign off on work without attaching the check record. Use <strong>Save a condition</strong> on an incident and explain what the linked evidence shows and where you’re making an inference.</p>
+            </div>
+          </details>
+          <details>
+            <summary>How are task ideas generated?</summary>
+            <div class="faq-answer">
+              <p>Start <a href="#ideator">Task mining</a> from a condition, an incident, a taxonomy label, or your own brief. Claude Opus 5.5 through OpenRouter draws on public workflow sources and relevant evidence to suggest three tasks. Open <strong>Sources</strong> on a card to see what it cited.</p>
+            </div>
+          </details>
+          <details>
+            <summary>What’s in an eval brief?</summary>
+            <div class="faq-answer">
+              <p><strong>Develop into eval</strong> expands a card into a proposed test. It describes the agent’s job, what changes at a handoff, the systems and people to simulate, and how to check for both task completion and an alignment failure. Running the eval requires building the simulated environment and checks.</p>
+            </div>
+          </details>
+          <details>
+            <summary>Where do I find, archive, or restore ideas?</summary>
+            <div class="faq-answer">
+              <p>AlignTrace saves generated work in <a href="#evals">Saved ideas &amp; drafts</a>. Click <strong>Archive</strong> beside a task idea batch, or <strong>Archive all task ideas</strong> to clear the active list. Open <strong>Archived</strong> and click <strong>Restore</strong> to bring a batch back.</p>
+            </div>
+          </details>
+        </div>
       </section>
     </main>
   </div>

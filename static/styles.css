@@ -184,6 +184,15 @@ tbody tr:hover { background: var(--field); }
 .saved-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; color: var(--faint); font-size: 12px; }
 .saved-row time { color: var(--faint); font-size: 12px; white-space: nowrap; }
 .saved-row svg { width: 15px; height: 15px; color: var(--accent); }
+.faq { max-width: 760px; }
+.faq-list details + details { border-top: 1px solid var(--border); }
+.faq-list summary { cursor: pointer; font-weight: 700; padding: 14px clamp(13px, 3vw, 20px); }
+.faq-list summary:hover, .faq-list details[open] > summary { background: var(--field); }
+.faq-list summary:focus-visible { outline-offset: -3px; }
+.faq-answer { padding: 12px clamp(13px, 3vw, 20px) 16px; color: var(--text-muted); }
+.faq-answer ol { margin: 0; padding-inline-start: 1.35em; }
+.faq-answer li + li { margin-top: 6px; }
+.faq-answer a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .definition-list { display: grid; grid-template-columns: minmax(100px, 155px) minmax(0, 1fr); gap: 7px 12px; margin: 0; font-size: 13px; }
 .definition-list dt { color: var(--faint); }
 .definition-list dd { margin: 0; overflow-wrap: anywhere; }
