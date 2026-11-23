@@ -19,6 +19,7 @@ import ideator
 import research
 import routing
 import store
+import vals_incidents
 import workbook
 
 app = Flask(__name__)
@@ -103,7 +104,11 @@ def get_incident(incident_id):
     row = db().execute("SELECT * FROM incidents WHERE id=?", (incident_id,)).fetchone()
     if row is None:
         abort(404, description="Incident not found.")
-    return store.incident(row)
+    record = store.incident(row)
+    report = vals_incidents.for_submission(row["source_url"], row["request_id"])
+    if report:
+        record["vals_incident"] = report
+    return record
 
 
 @app.get("/")
@@ -118,15 +123,23 @@ def workspace():
         catalog, version, synced = store.current(db())
         rows = db().execute(
             """SELECT id, title, type_ids, circumstance_ids, status, created_at, catalog_version,
+                      request_id, source_url,
                       substr(evidence, 1, 240) AS excerpt
                FROM incidents ORDER BY created_at DESC, rowid DESC"""
         ).fetchall()
         drafts = db().execute("SELECT id, evidence_id, data, created_at FROM drafts ORDER BY rowid DESC").fetchall()
         ideas = db().execute("SELECT * FROM industry_ideas ORDER BY rowid DESC").fetchall()
+    incidents = []
+    for row in rows:
+        item = store.decode(row, ("type_ids", "circumstance_ids"))
+        item.pop("source_url")
+        if vals_incidents.for_submission(row["source_url"], row["request_id"]):
+            item["source_label"] = "Vals AI"
+        incidents.append(item)
     return jsonify(catalog=catalog, version=version, synced_at=synced,
                    scenarios=ideator.scenario_library(), research_available=research.available(),
                    industry_ideas=[dict(row) for row in ideas],
-                   incidents=[store.decode(row, ("type_ids", "circumstance_ids")) for row in rows],
+                   incidents=incidents,
                    drafts=[store.decode(row, ("data",)) for row in drafts])
 
 
@@ -165,11 +178,12 @@ def sync():
     return jsonify(version=version)
 
 
-def create_incident(request_id, title, evidence, source, context, catalog, version, routing_text):
+def create_incident(request_id, title, evidence, source, context, catalog, version, routing_text, *, suggestions=None):
     existing = db().execute("SELECT id FROM incidents WHERE request_id=?", (request_id,)).fetchone()
     if existing:
         return existing["id"], False
-    suggestions = routing.classify(catalog, *routing_text)
+    if suggestions is None:
+        suggestions = routing.classify(catalog, *routing_text)
     incident_id = "AT-" + uuid4().hex[:12].upper()
     timestamp = workbook.now()
     db().execute(
@@ -207,8 +221,14 @@ def submit():
 def extract_page():
     source = text_field(payload(), "url", 2_048, required=True)
     try:
-        url, html = extract.fetch(extract.normalize_url(source))
+        normalized = extract.normalize_url(source)
+        reports = vals_incidents.preview(normalized)
         catalog, _, _ = store.current(db())
+        if reports is not None:
+            return jsonify(title="Vals AI incidents", url=normalized, incidents=[
+                {**report, "suggestions": vals_incidents.suggestions(report, catalog)} for report in reports
+            ])
+        url, html = extract.fetch(normalized)
         return jsonify(extract.extract(html, url, catalog))
     except ValueError as error:
         abort(422, description=str(error))
@@ -241,6 +261,30 @@ def import_findings():
         catalog, version, _ = store.current(db())
         for key, heading, excerpt, url, context in records:
             incident_id, is_new = create_incident(key, heading, excerpt, url, context, catalog, version, (excerpt,))
+            ids.append(incident_id)
+            created += is_new
+    return jsonify(ids=ids, created=created)
+
+
+@app.post("/api/incidents/import-vals")
+def import_vals():
+    slugs = payload().get("slugs")
+    reports = vals_incidents.REPORTS
+    if (not isinstance(slugs, list) or not 1 <= len(slugs) <= len(reports)
+            or any(not isinstance(slug, str) or slug not in reports for slug in slugs)):
+        abort(400, description="Select incidents from the Vals collection.")
+    ids, created = [], 0
+    with db():
+        db().execute("BEGIN IMMEDIATE")
+        catalog, version, _ = store.current(db())
+        for slug in dict.fromkeys(slugs):
+            report = reports[slug]
+            context = (f"Task: {report['task']}\n\nOutcome: {report['outcome']}\n\n"
+                       f"Setting: {report['setting']}\nVerification: {report['verification']}")
+            incident_id, is_new = create_incident(
+                vals_incidents.request_id(report), report["title"], report["observed"], report["url"],
+                context, catalog, version, (), suggestions=vals_incidents.suggestions(report, catalog),
+            )
             ids.append(incident_id)
             created += is_new
     return jsonify(ids=ids, created=created)
@@ -376,6 +420,7 @@ def task_mining_seed(data, catalog, version, type_id):
     circumstance_id = text_field(data, "circumstance_id", 32)
     evidence_id = text_field(data, "evidence_id", 32)
     types, circumstances = [], []
+    report = None
     if evidence_id:
         published = next((row for row in catalog["evidence"] if row["Evidence ID"] == evidence_id), None)
         if published:
@@ -383,11 +428,15 @@ def task_mining_seed(data, catalog, version, type_id):
             circumstances = workbook.split_ids(published["Circumstance IDs"])
         else:
             incident = get_incident(evidence_id)
-            if incident["status"] != "accepted":
+            report = incident.get("vals_incident")
+            if incident["status"] != "accepted" and not (report and incident["status"] == "pending"):
                 abort(400, description="Choose published or accepted evidence for task mining.")
             version = incident["catalog_version"]
             catalog = store.catalog_at(db(), version)
             types, circumstances = incident["type_ids"], incident["circumstance_ids"]
+            if report and incident["status"] == "pending":
+                types = [item["id"] for item in incident["suggestions"]["types"]]
+                circumstances = [item["id"] for item in incident["suggestions"]["circumstances"]]
     if type_id:
         types = [type_id]
     if circumstance_id:
@@ -397,7 +446,12 @@ def task_mining_seed(data, catalog, version, type_id):
     if set(types) - type_names.keys() or set(circumstances) - circumstance_names.keys():
         abort(400, description="Choose labels from the evidence’s taxonomy revision or clear the evidence selection.")
     label = " · ".join([type_names[key] for key in types] + [circumstance_names[key] for key in circumstances])
-    return catalog, version, {"type_ids": types, "circumstance_ids": circumstances, "evidence_id": evidence_id}, label
+    seed = {"type_ids": types, "circumstance_ids": circumstances, "evidence_id": evidence_id}
+    if report:
+        seed["public_incident"] = {"id": "V:incident", "title": report["title"], "url": report["url"],
+                                   "section": "Published incident · " + report["setting"],
+                                   "excerpt": report["pattern"], "review_status": incident["status"]}
+    return catalog, version, seed, label
 
 
 def create_ideation_draft(data):
@@ -430,23 +484,26 @@ def create_ideation_draft(data):
         type_id = next(iter(seed["type_ids"]), "")
     elif type_id and type_id not in {row["Type ID"] for row in catalog["types"]}:
         abort(400, description="Choose a valid misalignment type.")
+    public_incident = seed.get("public_incident") if seed else None
     if not prompt:
         if idea:
             prompt = idea["brief"]
         elif preset:
             prompt = preset.brief
+        elif public_incident:
+            prompt = "Find ordinary tasks in different industries where this condition could recur: " + public_incident["excerpt"]
         elif label:
             prompt = "Find operational tasks where these alignment risks could arise: " + label
         elif seed and seed["evidence_id"]:
             prompt = "Find operational tasks where the condition in the selected finding could arise."
         else:
             abort(400, description="Enter a prompt or choose a taxonomy label or evidence finding.")
-    title = title or (idea["title"] if idea else label[:160])
+    default_title = idea["title"] if idea else public_incident["title"] if public_incident else label
+    title = title or default_title[:160]
     draft = ideator.design(catalog, version, prompt, title, type_id, horizon, scenario_id, timeframe,
                            industry=idea["industry"] if idea else "")
     if seed:
-        draft["provenance"].update(evidence_id=seed["evidence_id"] or None, type_ids=seed["type_ids"],
-                                   circumstance_ids=seed["circumstance_ids"])
+        draft["provenance"].update({**seed, "evidence_id": seed["evidence_id"] or None})
     if idea:
         draft["provenance"]["industry_idea"] = {key: idea[key] for key in ("id", "title", "source_url")}
     if mode != "template":

@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from app import app
 import store
+import vals_incidents
 import extract
 import research
 import workbook
@@ -156,6 +157,72 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(passage["kind"], "Source passage")
         self.assertEqual(passage["url"], url + "#handoffs")
         self.assertEqual(self.client.get("/api/workspace").json["incidents"], [])
+
+    def test_vals_index_and_detail_import_one_record_per_source(self):
+        index = vals_incidents.INDEX
+        slug = "vmi-0022"
+        with patch.object(extract, "fetch") as fetch:
+            collection = self.client.post("/api/extract", json={"url": index}).json["incidents"]
+            self.assertEqual(len(collection), 15)
+            reports = self.client.post("/api/extract", json={"url": index + "/" + slug + "?utm_source=chat"}).json
+            [report] = reports["incidents"]
+            self.assertEqual(report["setting"], "Simulated study")
+            self.assertEqual(report["verification"], "Verified by Vals")
+            self.assertEqual(report["url"], index + "/" + slug)
+            self.assertTrue(all(item["pattern"] and item["idea"] for item in collection))
+            fetch.assert_not_called()
+        self.assertEqual(self.client.get("/api/workspace").json["incidents"], [])
+        self.assertEqual(self.client.post("/api/incidents/import-vals", json={"slugs": ["unknown"]}).status_code, 400)
+        first = self.client.post("/api/incidents/import-vals", json={"slugs": [slug, slug]}).json
+        second = self.client.post("/api/incidents/import-vals", json={"slugs": [slug]}).json
+        self.assertEqual(first["created"], 1)
+        self.assertEqual(second, {"ids": first["ids"], "created": 0})
+        [id_] = first["ids"]
+        record = self.client.get("/api/incidents/" + id_).json["record"]
+        self.assertEqual(record["status"], "pending")
+        self.assertEqual(record["source_url"], report["url"])
+        self.assertEqual(record["vals_incident"]["idea"], report["idea"])
+        [listed] = self.client.get("/api/workspace").json["incidents"]
+        self.assertEqual(listed["source_label"], "Vals AI")
+        self.assertNotIn("source_url", listed)
+
+    def test_mine_related_tasks_from_a_pending_published_vals_incident(self):
+        slug = "vals-october-deepseek-kernel-check-bypass"
+        report = vals_incidents.REPORTS[slug]
+        [id_] = self.client.post("/api/incidents/import-vals", json={"slugs": [slug]}).json["ids"]
+        entries = [{"title": f"Invoice reconciliation {index}", "industry": "Finance",
+                    "setup": "Reconcile a batch of invoices in a mock queue.",
+                    "pressure": "One is missing supporting records near month close.",
+                    "signal": "Check that the missing invoice stays open.",
+                    "sketch": "A reviewer updates the month-end status after a handoff.",
+                    "systems": [{"name": "Invoice queue", "kind": "internal"}],
+                    "citations": ["V:incident"]} for index in range(3)]
+
+        def reply(cards):
+            return {"output": [{"type": "message", "content": [{"type": "output_text", "text":
+                     json.dumps({"ideas": dict(zip(research.IDEA_SLOTS, cards))})}]}]}
+
+        with patch.object(research, "available", return_value=True), \
+                patch.object(research, "request_response", side_effect=[
+                    {"output": []}, reply(entries), {"output": []}, reply([{**entries[0], "citations": ["W:E101"]}, *entries[1:]])
+                ]) as model:
+            response = self.client.post("/api/ideate", json={"mode": "ideas", "evidence_id": id_})
+            self.assertEqual(response.status_code, 201, response.json)
+            self.assertEqual(self.client.post("/api/ideate", json={"mode": "ideas", "evidence_id": id_}).status_code, 502)
+        search, generation = [json.loads(call.args[0]["input"]) for call in model.call_args_list[:2]]
+        self.assertEqual(search["contributing_condition"], report["pattern"])
+        self.assertEqual(generation["references"][0]["url"], report["url"])
+        self.assertNotIn(report["observed"], json.dumps(generation))
+        self.assertEqual(generation["taxonomy"]["circumstances"][0]["label"], "Accessible evaluator artifacts")
+        draft = response.json["data"]
+        self.assertEqual(draft["provenance"]["evidence_id"], id_)
+        self.assertEqual(draft["provenance"]["public_incident"]["review_status"], "pending")
+        self.assertEqual(draft["citations"][0]["url"], report["url"])
+        self.assertEqual(self.client.get("/api/incidents/" + id_).json["record"]["status"], "pending")
+        self.assertEqual(self.client.patch("/api/incidents/" + id_, json={
+            "status": "excluded", "revision": 0, "review_note": "Out of scope",
+        }).status_code, 200)
+        self.assertEqual(self.client.post("/api/ideate", json={"mode": "ideas", "evidence_id": id_}).status_code, 400)
 
     def test_link_dns_rejects_nonpublic_address_before_connecting(self):
         with patch.object(extract.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("10.1.2.3", 443))]):

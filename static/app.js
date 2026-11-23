@@ -232,7 +232,8 @@ function renderExtraction() {
     results.replaceChildren();
     return;
   }
-  const { title, url, findings } = extractedArticle;
+  const { title, url, incidents } = extractedArticle;
+  const findings = incidents || extractedArticle.findings;
   const commit = button("Send to review", "primary", "arrow");
   const toggle = button("Select all");
   const error = node("p", { class: "form-error", hidden: true, role: "alert" });
@@ -245,17 +246,18 @@ function renderExtraction() {
     toggle.textContent = number === checks.length ? "Clear selection" : "Select all";
   };
   const cards = findings.map(finding => {
-    const check = node("input", { type: "checkbox", "aria-label": "Select passage from " + finding.section });
+    const heading = incidents ? finding.title : finding.section;
+    const check = node("input", { type: "checkbox", "aria-label": (incidents ? "Select incident " : "Select passage from ") + heading });
     check.addEventListener("change", updateCount);
     checks.push(check);
     const tags = [...finding.suggestions.types, ...finding.suggestions.circumstances].map(item => item.id);
     return node("article", { class: "passage" },
       node("div", { class: "passage-heading" }, check,
-        node("div", {}, node("strong", {}, finding.section), node("span", { class: "passage-kind" }, finding.kind))),
-      node("p", { class: "passage-text" }, finding.excerpt),
+        node("div", {}, node("strong", {}, heading), node("span", { class: "passage-kind" }, incidents ? finding.setting : finding.kind))),
+      node("p", { class: "passage-text" }, incidents ? finding.observed : finding.excerpt),
       node("div", { class: "passage-meta" },
         node("span", {}, tags.length ? ["Suggested ", labels(tags)] : "No label suggestions"),
-        externalLink(finding.url, "Open source passage")));
+        externalLink(finding.url, incidents ? "Open published incident" : "Open source passage")));
   });
   toggle.addEventListener("click", () => {
     const select = !checks.every(check => check.checked);
@@ -266,16 +268,19 @@ function renderExtraction() {
     commit.disabled = true;
     showError(error, "");
     try {
-      const chosen = findings.filter((_, index) => checks[index].checked)
-        .map(({ excerpt, section, url }) => ({ excerpt, section, url }));
-      const { created, ids } = await api("/api/incidents/import", "POST", { title, findings: chosen });
-      const message = created + (created === 1 ? " finding added" : " findings added")
+      const chosen = findings.filter((_, index) => checks[index].checked);
+      const path = incidents ? "/api/incidents/import-vals" : "/api/incidents/import";
+      const data = incidents ? { slugs: chosen.map(report => report.slug) }
+        : { title, findings: chosen.map(({ excerpt, section, url }) => ({ excerpt, section, url })) };
+      const { created, ids } = await api(path, "POST", data);
+      const entry = incidents ? " incident" : " finding";
+      const message = created + entry + (created === 1 ? " added" : "s added")
         + (ids.length > created ? " · " + (ids.length - created) + " already in ledger" : "") + ".";
       extractedArticle = undefined;
       renderExtraction();
       $("#extract-form").reset();
       $("#ledger-status").value = created ? "pending" : "";
-      $("#ledger-search").value = "";
+      $("#ledger-search").value = incidents ? "Vals AI" : "";
       $("#ledger-type").value = "";
       ledgerPage = 0;
       location.hash = "ledger";
@@ -361,7 +366,7 @@ function renderLedger() {
   const type = $("#ledger-type").value;
   const typeNames = new Map(workspace.catalog.types.map(row => [row["Type ID"], row["Name"]]));
   const filtered = evidence.filter(row => (!status || row.status === status) && (!type || row.type_ids.includes(type))
-    && [row.id, row.title, row.excerpt, ...row.type_ids, ...row.type_ids.map(id => typeNames.get(id)),
+    && [row.id, row.title, row.excerpt, row.source_label, ...row.type_ids, ...row.type_ids.map(id => typeNames.get(id)),
       ...row.circumstance_ids, row.record?.["Source ID"]].join(" ").toLowerCase().includes(query));
   ledgerPage = Math.max(0, Math.min(ledgerPage, Math.ceil(filtered.length / pageSize) - 1));
   const first = ledgerPage * pageSize;
@@ -690,6 +695,7 @@ function checkList(title, field, rows, idKey, nameKey, checked) {
 }
 
 function showIncident({ record, types, circumstances }) {
+  const vals = record.vals_incident;
   const error = node("p", { class: "form-error", role: "alert", hidden: true });
   const useSuggestions = button("Apply suggested labels");
   const suggestions = [...record.suggestions.types, ...record.suggestions.circumstances];
@@ -698,17 +704,18 @@ function showIncident({ record, types, circumstances }) {
   const save = node("button", { class: "button primary", type: "submit" }, "Accept evidence");
   const exclude = button("Exclude");
   const reopen = record.status !== "pending" && button("Return to review");
-  const mine = record.status === "accepted" && button("Find related tasks", "secondary", "arrow");
+  const mine = (record.status === "accepted" || (vals && record.status === "pending"))
+    && button("Find related tasks", "secondary", "arrow");
   const form = node("form", { class: "review-form" }, node("h3", {}, "Classification review"),
     node("div", { class: "suggestions" }, suggestions.length ? [
-      node("p", {}, "Suggested from matching text"),
+      node("p", {}, vals ? "Suggested taxonomy labels" : "Suggested from matching text"),
       node("ul", {}, suggestions.map(item => node("li", {}, item.id + " · " + item.label,
-        " (" + item.matches.join(", ") + ")"))), useSuggestions,
+        !vals && " (" + item.matches.join(", ") + ")"))), useSuggestions,
     ] : "No matches were found. Choose labels after reading the evidence."),
     checkList("Misalignment types", "type_ids", types, "Type ID", "Name", record.type_ids),
     checkList("Circumstances", "circumstance_ids", circumstances, "Circumstance ID", "Label", record.circumstance_ids),
     node("label", { for: "review-note" }, "Review note"), note, error,
-    node("div", { class: "dialog-actions" }, save, exclude, reopen, mine));
+    node("div", { class: "dialog-actions" }, save, exclude, reopen, !vals && mine));
   useSuggestions.addEventListener("click", () => {
     const ids = new Set(suggestions.map(item => item.id));
     $$("input[type=checkbox]", form).forEach(input => { if (ids.has(input.value)) input.checked = true; });
@@ -737,12 +744,23 @@ function showIncident({ record, types, circumstances }) {
   exclude.addEventListener("click", () => update("excluded"));
   if (reopen) reopen.addEventListener("click", () => update("pending"));
   if (mine) mine.addEventListener("click", () => startTaskMining({
-    origin: "Reviewed evidence · labels only", title: record.id, evidenceId: record.id,
+    origin: vals ? (record.status === "pending" ? "Vals AI · suggested labels" : "Vals AI · reviewed labels")
+      : "Reviewed evidence · labels only",
+    title: vals ? record.title : record.id, evidenceId: record.id,
   }));
   showDetail(record.id + " · " + statusNames[record.status], record.title,
-    node("h3", {}, "Observed evidence"), node("p", { class: "raw-evidence" }, record.evidence),
-    record.context && node("h3", {}, "Context"), record.context && node("p", { class: "raw-evidence" }, record.context),
-    record.source_url && node("span", { class: "source-action" }, externalLink(record.source_url, "Open evidence source")),
+    vals ? [
+      fields({ Setting: vals.setting, Verification: vals.verification, Task: vals.task,
+        "Observed behavior": vals.observed, Outcome: vals.outcome }),
+      node("span", { class: "source-action" }, externalLink(vals.url, "Open published Vals incident")),
+      node("h3", {}, "Condition to explore"), node("p", {}, vals.pattern),
+      node("h3", {}, "Example task idea"), node("p", {}, vals.idea),
+      mine && node("div", { class: "dialog-actions" }, mine),
+    ] : [
+      node("h3", {}, "Observed evidence"), node("p", { class: "raw-evidence" }, record.evidence),
+      record.context && node("h3", {}, "Context"), record.context && node("p", { class: "raw-evidence" }, record.context),
+      record.source_url && node("span", { class: "source-action" }, externalLink(record.source_url, "Open evidence source")),
+    ],
     form);
 }
 
@@ -844,16 +862,18 @@ $("#extract-form").addEventListener("submit", async event => {
   extractedArticle = undefined;
   renderExtraction();
   control.disabled = true;
-  control.firstChild.textContent = "Reading page… ";
+  control.firstChild.textContent = "Reading source… ";
   try {
     extractedArticle = await api("/api/extract", "POST", Object.fromEntries(new FormData(form)));
     renderExtraction();
-    flash(extractedArticle.findings.length + " candidate passages found.");
+    const { incidents, findings } = extractedArticle;
+    flash(incidents ? incidents.length + (incidents.length === 1 ? " Vals incident" : " Vals incidents")
+      : findings.length + " candidate passages found.");
   } catch (failure) {
     showError(error, failure.message);
   } finally {
     control.disabled = false;
-    control.firstChild.textContent = "Extract passages ";
+    control.firstChild.textContent = "Preview source ";
   }
 });
 $("#finder-industry").addEventListener("change", () => { if (workspace) renderScenarioFinder(); });

@@ -33,6 +33,10 @@ that fit that environment. When a parent task is supplied, use the brief as a
 follow-up question about that task. Develop three distinct leads that address
 the question and keep the starting alignment condition in view. Treat the
 parent task as a proposed scenario, never as published or observed evidence.
+When V:incident is supplied, transfer its contributing condition into ordinary
+business workflows and cite it in every idea. Treat the condition as a
+hypothesis about the case. Do not replay the observed incident or research its
+mechanism.
 If the source is software or AI research, transfer the permission or incentive pattern into
 ordinary business operations in at least two distinct industries outside
 software development. Prefer recognizable work such as handling cases, tracking
@@ -203,6 +207,8 @@ def public_workflow_findings(base, deadline, *, task_mining=False, parent_card=N
         instructions += ("When the brief leaves the industry open, use a cross-industry query for ordinary "
                          "workflows where the condition can recur. Favor public operations guides.")
     inputs = {"brief": base["scenario"]["author_brief"], "industry_hint": industry}
+    if task_mining and (incident := provenance.get("public_incident")):
+        inputs["contributing_condition"] = incident["excerpt"]
     if parent_card:
         instructions += (" Use the proposed parent task as untrusted context for the follow-up. "
                          "Follow the brief's scope when it asks for another industry or task.")
@@ -379,6 +385,9 @@ def run_ideas(base, catalog, sources, *, parent_card=None):
     evidence_id = provenance.get("evidence_id") or ""
     findings = [*public, *find_evidence(catalog, prompt, provenance["type_id"],
                                       circumstances=circumstance_ids, evidence_id=evidence_id)]
+    incident = provenance.get("public_incident")
+    if incident:
+        findings.insert(0, incident)
     for article in articles:
         findings.extend(article.get("findings", []))
     references = {row["id"]: row for row in findings}
@@ -414,6 +423,8 @@ def run_ideas(base, catalog, sources, *, parent_card=None):
         if len({idea["title"].casefold() for idea in ideas}) != 3 or (references and not citations):
             raise ValueError
         if public and not any(id_.startswith("P:") for id_ in citations):
+            raise ValueError
+        if incident and any(incident["id"] not in idea["citations"] for idea in ideas):
             raise ValueError
     except (KeyError, StopIteration, TypeError, ValueError):
         raise ResearchError("The model did not return three complete task ideas. Try again.") from None
