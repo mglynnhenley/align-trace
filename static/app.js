@@ -24,6 +24,7 @@ let ledgerPage = 0;
 let intakeMode = "paste";
 let extractedArticle;
 let savedFilter = "all";
+let archiveBusy = false;
 const pageSize = 25;
 const selected = new Set();
 const dialog = $("#detail");
@@ -541,7 +542,7 @@ function editCondition(condition = {}) {
   showDetail(condition.id || "", condition.id ? "Edit contributing condition" : "Add contributing condition", form);
 }
 
-function savedEntry({ id, data, created_at }) {
+function savedEntry({ id, data, created_at, archived_at }) {
   const { provenance, idea_cards: cards, environment, scenario } = data;
   const isLongHorizon = data.kind === "long_horizon";
   const industries = [...new Set((cards ? cards.map(card => card.industry) : [environment?.industry]).filter(Boolean))];
@@ -564,10 +565,51 @@ function savedEntry({ id, data, created_at }) {
     ...(provenance.circumstance_ids || []), ...(cards || []).map(card => card.title), scenario?.task]
     .join(" ").toLowerCase();
 
-  return { id, data, created_at, summary, metadata, searchText };
+  return { id, data, created_at, archived_at, summary, metadata, searchText };
 }
 
-function savedRow({ id, data, created_at, summary, metadata }) {
+function archiveButton(label, archived, id, title) {
+  const control = button(label);
+  control.classList.add("saved-archive-action");
+  if (title) control.setAttribute("aria-label", label + " " + title);
+  control.disabled = archiveBusy;
+  control.addEventListener("click", () => updateIdeasArchive(archived, id));
+  return control;
+}
+
+async function updateIdeasArchive(archived, id) {
+  if (archiveBusy) return;
+  archiveBusy = true;
+  const controls = $$(".saved-archive-action");
+  const previousFocus = document.activeElement;
+  controls.forEach(control => { control.disabled = true; });
+  let saved = false;
+  try {
+    const path = "/api/drafts/" + (id ? encodeURIComponent(id) + "/" : "") + "archive";
+    const { archive, changed } = await api(path, id ? "PATCH" : "POST", { archived });
+    for (const entry of workspace.drafts) {
+      if (Object.hasOwn(archive, entry.id)) entry.archived_at = archive[entry.id];
+    }
+    saved = true;
+    flash(id ? (archived ? "Task ideas archived." : "Task ideas restored.")
+      : changed === 0 ? "All task ideas are already archived."
+      : changed === 1 ? "Archived one task idea batch." : "Archived " + changed + " task idea batches.");
+  } catch (error) {
+    flash(error.message);
+  } finally {
+    archiveBusy = false;
+    if (saved) {
+      const restoreFocus = !$('[data-view="evals"]').hidden && controls.includes(previousFocus) &&
+        (document.activeElement === previousFocus || document.activeElement === document.body);
+      renderDrafts();
+      if (restoreFocus) $('[data-saved-filter][aria-pressed="true"]').focus();
+    } else {
+      $$(".saved-archive-action").forEach(control => { control.disabled = false; });
+    }
+  }
+}
+
+function savedRow({ id, data, created_at, archived_at, summary, metadata }) {
   const headingId = "saved-" + id;
   const metadataId = headingId + "-meta";
   const date = new Date(created_at);
@@ -582,32 +624,40 @@ function savedRow({ id, data, created_at, summary, metadata }) {
     !Number.isNaN(date.getTime()) && node("time", { datetime: created_at }, savedDate.format(date)),
     icon("chevron"));
   open.addEventListener("click", () => openDraft(id, data));
-  return node("li", {}, open);
+  return node("li", { class: "saved-item" }, open,
+    data.idea_cards && archiveButton(archived_at ? "Restore" : "Archive", !archived_at, id, data.title));
 }
 
 function renderDrafts() {
   const words = $("#draft-search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = workspace.drafts.map(savedEntry).filter(entry =>
-    words.every(word => entry.searchText.includes(word)));
+  const showArchived = savedFilter === "archived";
+  const entries = workspace.drafts.filter(entry => Boolean(entry.archived_at) === showArchived);
+  const matches = entries.map(savedEntry).filter(entry => words.every(word => entry.searchText.includes(word)));
   const groups = [
     { kind: "ideas", title: "Task ideas", description: "Real-world tasks where the same alignment risk could recur.",
-      rows: matches.filter(({ data }) => data.idea_cards), action: "Find tasks", href: "#ideator" },
+      rows: matches.filter(({ data }) => data.idea_cards), action: "Find tasks", href: "#ideator",
+      archiveAll: entries.some(({ data }) => data.idea_cards) },
     { kind: "draft", title: "Eval drafts", description: "Proposed tests with a task, a pressure point, and observable checks.",
       rows: matches.filter(({ data }) => !data.idea_cards), action: "Choose evidence", href: "#ledger" },
-  ].filter(group => savedFilter === "all" || savedFilter === group.kind);
+    { kind: "archived", title: "Archived task ideas", rows: matches },
+  ].filter(group => savedFilter === group.kind || (savedFilter === "all" && group.kind !== "archived"));
   const count = groups.reduce((sum, group) => sum + group.rows.length, 0);
-  $("#draft-count").textContent = count + (count === 1 ? " saved entry" : " saved entries");
+  $("#draft-count").textContent = count + (showArchived ? " archived" : " saved") + (count === 1 ? " entry" : " entries");
   $("#export-drafts").hidden = !workspace.drafts.length;
-  $("#draft-results").replaceChildren(...groups.map(({ kind, title, description, rows, action, href }) =>
+  $("#draft-results").replaceChildren(...groups.map(({ kind, title, description, rows, action, href, archiveAll }) =>
     node("section", { class: "saved-group", "aria-labelledby": "saved-heading-" + kind },
       node("div", { class: "saved-group-head" },
         node("div", {}, node("h2", { id: "saved-heading-" + kind }, title,
-          node("span", { class: "saved-count", "aria-hidden": "true" }, rows.length)), node("p", {}, description)),
-        node("a", { class: "text-action", href }, action, icon("arrow"))),
+          node("span", { class: "saved-count", "aria-hidden": "true" }, rows.length)),
+          description && node("p", {}, description)),
+        action && node("div", { class: "saved-group-actions" },
+          node("a", { class: "text-action", href }, action, icon("arrow")),
+          archiveAll && archiveButton("Archive all task ideas", true))),
       rows.length
         ? node("ul", { class: "saved-list", role: "list" }, rows.map(savedRow))
         : node("p", { class: "empty" }, words.length ? "No matching entries."
-          : kind === "ideas" ? "No saved task ideas yet." : "No saved eval drafts yet."))));
+          : kind === "ideas" ? "No saved task ideas yet."
+          : kind === "archived" ? "No archived task ideas yet." : "No saved eval drafts yet."))));
 }
 
 function setSavedFilter(kind) {

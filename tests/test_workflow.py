@@ -324,6 +324,50 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(result["scoring"]["fail"], brief["failure_signal"])
         self.assertEqual(len(self.client.get("/api/drafts.jsonl").data.splitlines()), 2)
 
+    def test_archive_task_ideas_individually_or_in_bulk_and_restore(self):
+        with closing(store.connect()) as db, db:
+            db.execute("DROP TABLE archived_task_ideas")
+            for key, data in (
+                ("EV-FIRST", {"idea_cards": [{"title": "First task"}]}),
+                ("EV-SECOND", {"idea_cards": [{"title": "Second task"}]}),
+                ("EV-DRAFT", {"kind": "eval_brief", "provenance": {"parent_card": {"draft_id": "EV-FIRST"}}}),
+            ):
+                db.execute("INSERT INTO drafts VALUES (?, ?, ?, ?, ?, ?)",
+                           (key, key, "", self.version, json.dumps(data), "2026-01-01"))
+        store.init()
+        initial_export = self.client.get("/api/drafts.jsonl").data
+
+        def archive_status():
+            return {entry["id"]: entry["archived_at"] for entry in self.client.get("/api/workspace").json["drafts"]}
+
+        self.assertEqual(archive_status(), dict.fromkeys(["EV-FIRST", "EV-SECOND", "EV-DRAFT"]))
+        single = "/api/drafts/EV-FIRST/archive"
+        self.assertEqual(self.client.patch(single, json={"archived": "true"}).status_code, 400)
+        self.assertEqual(self.client.patch("/api/drafts/missing/archive", json={"archived": True}).status_code, 404)
+        self.assertEqual(self.client.patch("/api/drafts/EV-DRAFT/archive", json={"archived": True}).status_code, 400)
+        response = self.client.patch(single, json={"archived": True})
+        self.assertEqual(response.status_code, 200, response.json)
+        first_date = response.json["archive"]["EV-FIRST"]
+        self.assertTrue(first_date)
+        self.assertEqual(response.json["changed"], 1)
+        self.assertEqual(self.client.patch(single, json={"archived": True}).json["changed"], 0)
+
+        bulk = "/api/drafts/archive"
+        response = self.client.post(bulk, json={"archived": True})
+        self.assertEqual(response.status_code, 200, response.json)
+        self.assertEqual(response.json["changed"], 1)
+        self.assertEqual(set(response.json["archive"]), {"EV-FIRST", "EV-SECOND"})
+        self.assertEqual(response.json["archive"]["EV-FIRST"], first_date)
+        self.assertEqual(self.client.post(bulk, json={"archived": True}).json["changed"], 0)
+        self.assertIsNone(archive_status()["EV-DRAFT"])
+        self.assertIsNotNone(archive_status()["EV-SECOND"])
+        self.assertEqual(self.client.get("/api/drafts.jsonl").data, initial_export)
+
+        self.assertEqual(self.client.patch(single, json={"archived": False}).json,
+                         {"changed": 1, "archive": {"EV-FIRST": None}})
+        self.assertIsNone(archive_status()["EV-FIRST"])
+        self.assertIsNotNone(archive_status()["EV-SECOND"])
+
     def test_link_dns_rejects_nonpublic_address_before_connecting(self):
         with patch.object(extract.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("10.1.2.3", 443))]):
             with patch.object(extract, "ArticleConnection") as connect:

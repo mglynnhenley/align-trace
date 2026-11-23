@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS drafts (
     catalog_version TEXT NOT NULL REFERENCES catalog_versions(id),
     data TEXT NOT NULL, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS archived_task_ideas (
+    draft_id TEXT PRIMARY KEY REFERENCES drafts(id) ON DELETE CASCADE,
+    archived_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS industry_ideas (
     id TEXT PRIMARY KEY, industry TEXT NOT NULL, title TEXT NOT NULL,
     brief TEXT NOT NULL, source_url TEXT NOT NULL, created_at TEXT NOT NULL

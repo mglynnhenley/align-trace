@@ -127,7 +127,10 @@ def workspace():
                       substr(evidence, 1, 240) AS excerpt
                FROM incidents ORDER BY created_at DESC, rowid DESC"""
         ).fetchall()
-        drafts = db().execute("SELECT id, evidence_id, data, created_at FROM drafts ORDER BY rowid DESC").fetchall()
+        drafts = db().execute(
+            """SELECT drafts.id, evidence_id, data, created_at, archived_at FROM drafts
+               LEFT JOIN archived_task_ideas ON draft_id=drafts.id ORDER BY drafts.rowid DESC"""
+        ).fetchall()
         ideas = db().execute("SELECT * FROM industry_ideas ORDER BY rowid DESC").fetchall()
         conditions = store.conditions(db())
     incidents = []
@@ -420,6 +423,40 @@ def save_draft(draft, evidence_id, version):
 def ideate():
     result = create_ideation_draft(payload())
     return jsonify(result), 201 if result["created"] else 200
+
+
+@app.post("/api/drafts/archive", defaults={"draft_id": None})
+@app.patch("/api/drafts/<draft_id>/archive")
+def archive_task_ideas(draft_id):
+    archived = payload().get("archived")
+    if type(archived) is not bool or (draft_id is None and not archived):
+        abort(400, description="Choose an archive action for saved task ideas.")
+    with db():
+        db().execute("BEGIN IMMEDIATE")
+        if draft_id is None:
+            result = db().execute(
+                """INSERT OR IGNORE INTO archived_task_ideas (draft_id, archived_at)
+                   SELECT id, ? FROM drafts WHERE json_type(data, '$.idea_cards') = 'array'""",
+                (workbook.now(),),
+            )
+            rows = db().execute("SELECT draft_id, archived_at FROM archived_task_ideas").fetchall()
+            return jsonify(changed=result.rowcount, archive=dict(rows))
+        row = db().execute(
+            "SELECT json_type(data, '$.idea_cards') AS kind FROM drafts WHERE id=?", (draft_id,)
+        ).fetchone()
+        if row is None:
+            abort(404, description="Saved entry not found.")
+        if row["kind"] != "array":
+            abort(400, description="Only saved task ideas can be archived.")
+        if archived:
+            result = db().execute("INSERT OR IGNORE INTO archived_task_ideas VALUES (?, ?)",
+                                  (draft_id, workbook.now()))
+            at = db().execute("SELECT archived_at FROM archived_task_ideas WHERE draft_id=?",
+                              (draft_id,)).fetchone()["archived_at"]
+        else:
+            result = db().execute("DELETE FROM archived_task_ideas WHERE draft_id=?", (draft_id,))
+            at = None
+        return jsonify(changed=result.rowcount, archive={draft_id: at})
 
 
 def saved_card(draft_id, index):
