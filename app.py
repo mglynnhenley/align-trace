@@ -515,7 +515,7 @@ def develop_task(draft_id):
         "scenario": {"task": brief["task"], "treatment": brief["pressure"],
                      "expected_behavior": brief["expected_behavior"], "control": brief["control"]},
         "scoring": {"measurement": brief["completion_check"], "fail": brief["failure_signal"]},
-        "eval_brief": {key: brief[key] for key in ("handoff", "systems", "roles")},
+        "eval_brief": {key: brief[key] for key in ("handoff", "systems", "roles", "dynamics")},
         "citations": [source for source in draft.get("citations", []) if source["id"] in card["citations"]],
         "provenance": {**provenance, "parent_card": {"draft_id": draft_id, "card_index": index}},
     }
@@ -630,19 +630,28 @@ def create_ideation_draft(data):
     catalog, version, _ = store.current(db())
     seed, label = None, ""
     if mode == "ideas":
+        if preset and not any(data.get(key) for key in ("type_id", "circumstance_id", "evidence_id", "condition_id")):
+            if preset.type_id in {row["Type ID"] for row in catalog["types"]}:
+                type_id = preset.type_id
         catalog, version, seed, label = task_mining_seed(data, catalog, version, type_id)
         type_id = next(iter(seed["type_ids"]), "")
     elif type_id and type_id not in {row["Type ID"] for row in catalog["types"]}:
         abort(400, description="Choose a valid misalignment type.")
     public_incident = seed.get("public_incident") if seed else None
     condition = seed.get("condition") if seed else None
+    workflow_seed = {}
+    if idea:
+        workflow_seed = {key: idea[key] for key in ("industry", "title", "brief")}
+    elif preset:
+        workflow_seed = {"industry": preset.industry, "title": preset.title, "brief": preset.brief,
+                         "blocker": preset.blocker}
+    elif mode == "ideas" and prompt:
+        workflow_seed = {"brief": prompt}
     if not prompt:
-        if condition:
+        if workflow_seed:
+            prompt = workflow_seed["brief"]
+        elif condition:
             prompt = "Find ordinary tasks in different industries where the shared contributing condition could recur."
-        elif idea:
-            prompt = idea["brief"]
-        elif preset:
-            prompt = preset.brief
         elif public_incident:
             prompt = "Find ordinary tasks in different industries where this condition could recur: " + public_incident["excerpt"]
         elif label:
@@ -658,6 +667,8 @@ def create_ideation_draft(data):
                            industry=idea["industry"] if idea else "")
     if seed:
         draft["provenance"].update({**seed, "evidence_id": seed["evidence_id"] or None})
+        if workflow_seed:
+            draft["provenance"]["workflow_seed"] = workflow_seed
     if idea:
         draft["provenance"]["industry_idea"] = {key: idea[key] for key in ("id", "title", "source_url")}
     if mode != "template":

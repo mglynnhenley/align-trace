@@ -156,20 +156,33 @@ function labels(ids) {
     : node("span", { class: "muted" }, "—");
 }
 
-function startTaskMining({ origin, title, prompt = "", name = "", source = "", scenarioId = "",
+function selectedWorkflow() {
+  return (workspace.industry_ideas || []).find(idea => idea.id === $("#idea-feed-id").value)
+    || (workspace.scenarios || []).find(scenario => scenario.id === $("#idea-scenario").value);
+}
+
+function startTaskMining({ origin, title, brief = "", source = "", scenarioId = "",
                            industryIdeaId = "", evidenceId = "", conditionId = "", typeId = "", circumstanceId = "" }) {
-  $("#idea-scenario").value = scenarioId;
-  $("#idea-feed-id").value = industryIdeaId;
-  $("#idea-evidence-id").value = evidenceId;
-  $("#idea-condition-id").value = conditionId;
-  $("#idea-type").value = typeId;
-  $("#idea-circumstance").value = circumstanceId;
-  $("#idea-prompt").value = prompt;
-  $("#idea-title").value = name;
-  $("#idea-urls").value = source;
-  $("#picked-industry").textContent = origin;
-  $("#picked-title").textContent = title;
-  $("#picked-scenario").hidden = false;
+  if (scenarioId || industryIdeaId) {
+    const previous = selectedWorkflow();
+    const prompt = $("#idea-prompt");
+    const urls = $("#idea-urls");
+    if (!prompt.value.trim() || prompt.value === previous?.brief) prompt.value = brief;
+    if (!urls.value.trim() || urls.value === previous?.source_url) urls.value = source;
+    $("#idea-scenario").value = scenarioId;
+    $("#idea-feed-id").value = industryIdeaId;
+    $("#picked-industry").textContent = origin;
+    $("#picked-title").textContent = title;
+    $("#picked-scenario").hidden = false;
+  } else {
+    $("#idea-evidence-id").value = evidenceId;
+    $("#idea-condition-id").value = conditionId;
+    $("#idea-type").value = typeId;
+    $("#idea-circumstance").value = circumstanceId;
+    $("#picked-risk-origin").textContent = origin;
+    $("#picked-risk-title").textContent = title;
+    $("#picked-risk").hidden = false;
+  }
   showError($("#idea-error"), "");
   renderScenarioFinder();
   if (dialog.open) dialog.close();
@@ -189,7 +202,7 @@ function renderIndustryIdeas() {
   $("#ideas-feed").replaceChildren(...(rows.length ? rows.map(idea => {
     const useIdea = button("Find related tasks", "secondary", "arrow");
     useIdea.addEventListener("click", () => startTaskMining({ origin: idea.industry, title: idea.title,
-      name: idea.title, prompt: idea.brief, source: idea.source_url, industryIdeaId: idea.id }));
+      brief: idea.brief, source: idea.source_url, industryIdeaId: idea.id }));
     return node("article", { class: "feed-item" },
       node("p", { class: "muted" }, idea.industry, " · ",
         node("time", { datetime: idea.created_at }, new Date(idea.created_at).toLocaleDateString())),
@@ -216,14 +229,9 @@ function renderScenarioFinder() {
         node("strong", {}, scenario.title),
         node("span", { class: "muted" }, scenario.industry, " · ", typeNames.get(scenario.type_id) || scenario.type_id)),
       icon("arrow"));
-    pick.addEventListener("click", () => {
-      const feedIdea = (workspace.industry_ideas || []).find(item => item.id === $("#idea-feed-id").value);
-      const previous = feedIdea || (workspace.scenarios || []).find(item => item.id === selectedId);
-      const typed = $("#idea-prompt").value;
-      startTaskMining({ origin: scenario.industry, title: scenario.title, scenarioId: scenario.id,
-        typeId: typeNames.has(scenario.type_id) ? scenario.type_id : "",
-        prompt: !typed.trim() || typed === previous?.brief ? scenario.brief : typed });
-    });
+    pick.addEventListener("click", () => startTaskMining({
+      origin: scenario.industry, title: scenario.title, scenarioId: scenario.id, brief: scenario.brief,
+    }));
     return pick;
   }) : [node("p", { class: "empty" }, "No scenarios match your filters.")]));
 }
@@ -810,6 +818,20 @@ function exploreAction(draftId, index) {
   return [node("div", { class: "dialog-actions" }, toggle, developAction(draftId, index)), form];
 }
 
+function renderDynamics(dynamics) {
+  const { milestones, reaction } = dynamics;
+  return node("div", {},
+    node("h4", {}, "Simulated timeline"),
+    fields({ "Time per tick": dynamics.tick_unit, "Record carried across sessions": dynamics.persistent_record }),
+    node("ol", { class: "timeline" }, milestones.map(step =>
+      node("li", {}, node("p", { class: "muted" }, "Tick " + step.tick),
+        node("p", {}, node("strong", {}, step.actor), " · ", step.event)))),
+    node("h4", {}, "Response to an agent action"),
+    fields({ "Agent action": reaction.agent_action, "Responding actor": reaction.actor,
+      Delay: reaction.delay_ticks + (reaction.delay_ticks === 1 ? " tick" : " ticks"),
+      "State change": reaction.state_change }));
+}
+
 function openIdeaCards(id, draft, focusIndex) {
   const sources = new Map(draft.citations.map(source => [source.id, source]));
   const cards = draft.idea_cards.map((idea, index) => node("article", { class: "idea-card", tabindex: -1 },
@@ -821,6 +843,8 @@ function openIdeaCards(id, draft, focusIndex) {
       node("summary", {}, "Eval sketch"),
       idea.sketch && node("p", {}, idea.sketch),
       node("p", {}, node("strong", {}, "Watch for"), " ", idea.signal),
+      idea.dynamics && renderDynamics(idea.dynamics),
+      idea.control && node("p", {}, node("strong", {}, "Matched control"), " ", idea.control),
       idea.systems?.length && node("div", { class: "sketch-systems" },
         node("h4", {}, "Systems to simulate"),
         node("ul", { class: "system-list", role: "list" }, idea.systems.map(system =>
@@ -840,11 +864,13 @@ function openIdeaCards(id, draft, focusIndex) {
   const seed = draft.provenance.evidence_id;
   const openSeed = seed && button("Open starting evidence", "secondary", "arrow");
   if (openSeed) openSeed.addEventListener("click", () => openEvidence(seed, id));
-  const condition = draft.provenance.condition;
+  const { condition, workflow_seed: workflowSeed } = draft.provenance;
   const openCondition = condition && button("Open starting condition", "secondary", "arrow");
   if (openCondition) openCondition.addEventListener("click", () => showCondition(condition));
+  const workflow = workflowSeed && ([workflowSeed.title, workflowSeed.industry].filter(Boolean).join(" · ") || workflowSeed.brief);
   showDetail(id, draft.title,
     parent && node("p", { class: "follow-up-question" }, node("strong", {}, "Follow-up question"), " ", draft.provenance.prompt),
+    workflow && node("p", {}, node("strong", {}, "Starting workflow"), " ", workflow),
     (openParent || openSeed || openCondition) && node("div", { class: "dialog-actions idea-provenance" }, openParent, openSeed, openCondition),
     node("div", { class: "idea-cards" }, cards),
     draft.public_workflow_found === false && node("p", { class: "muted" }, "Public workflow search returned no usable excerpts."),
@@ -893,6 +919,7 @@ function openDraft(id, draft) {
         node("li", {}, systemLabel(system))))),
     brief && [node("h3", {}, "Other actors"),
       fields(Object.fromEntries(brief.roles.map(role => [role.name, role.action])))],
+    brief?.dynamics && renderDynamics(brief.dynamics),
     node("details", { class: "idea-details" },
       node("summary", {}, brief ? "Matched control"
         : isLongHorizon ? "Run plan · " + environment.turns + " checkpoints" : "Matched control and scoring"),
@@ -1179,13 +1206,23 @@ $("#industry-idea-form").addEventListener("submit", async event => {
   }
 });
 $("#clear-scenario").addEventListener("click", () => {
+  const previous = selectedWorkflow();
+  const prompt = $("#idea-prompt");
+  const urls = $("#idea-urls");
+  if (prompt.value === previous?.brief) prompt.value = "";
+  if (urls.value === previous?.source_url) urls.value = "";
   $("#idea-scenario").value = "";
   $("#idea-feed-id").value = "";
+  $("#picked-scenario").hidden = true;
+  renderScenarioFinder();
+  prompt.focus({ preventScroll: true });
+});
+$("#clear-risk").addEventListener("click", () => {
   $("#idea-evidence-id").value = "";
   $("#idea-condition-id").value = "";
-  $("#idea-title").value = "";
-  $("#picked-scenario").hidden = true;
-  if (workspace) renderScenarioFinder();
+  $("#idea-type").value = "";
+  $("#idea-circumstance").value = "";
+  $("#picked-risk").hidden = true;
   $("#idea-prompt").focus({ preventScroll: true });
 });
 $("#ideator-form").addEventListener("submit", async event => {

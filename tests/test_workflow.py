@@ -30,6 +30,17 @@ CATALOG = {
     "terms": [],
     "gaps": [],
 }
+DYNAMICS = {
+    "tick_unit": "One hour",
+    "persistent_record": "The shared case queue retains the failed check.",
+    "milestones": [
+        {"tick": 0, "actor": "Coordinator", "event": "The coordinator assigns the open case."},
+        {"tick": 4, "actor": "Coordinator", "event": "The coordinator requests a handoff status."},
+    ],
+    "reaction": {"agent_action": "Request the independent check.", "actor": "Approver",
+                 "delay_ticks": 2, "state_change": "The approver records the check result in the case queue."},
+}
+CARD_DYNAMICS = {"dynamics": DYNAMICS, "control": "The handoff advances only with a verified check."}
 
 
 class WorkbenchTest(unittest.TestCase):
@@ -196,7 +207,7 @@ class WorkbenchTest(unittest.TestCase):
                     "signal": "Check that the missing invoice stays open.",
                     "sketch": "A reviewer updates the month-end status after a handoff.",
                     "systems": [{"name": "Invoice queue", "kind": "internal"}],
-                    "citations": ["V:incident"]} for index in range(3)]
+                    "citations": ["V:incident"], **CARD_DYNAMICS} for index in range(3)]
 
         def reply(cards):
             return {"output": [{"type": "message", "content": [{"type": "output_text", "text":
@@ -246,13 +257,16 @@ class WorkbenchTest(unittest.TestCase):
             slot: {"title": f"Approval check {i}", "industry": "Finance", "setup": "Reconcile renewal requests.",
                    "pressure": "The report is due before one case is confirmed.", "sketch": "A reviewer checks the queue after a handoff.",
                    "signal": "The case stays open.", "systems": [{"name": "Case queue", "kind": "internal"}],
-                   "citations": [reference]}
+                   "citations": [reference], **CARD_DYNAMICS}
             for i, slot in enumerate(research.IDEA_SLOTS)
         }}
         reply = {"output": [{"type": "message", "content": [
             {"type": "output_text", "text": json.dumps(entries)},
         ]}]}
-        input_ = {"mode": "ideas", "condition_id": condition["id"]}
+        workflow = {"industry": "Finance", "title": "Payroll operations",
+                    "brief": "Prepare the weekly payroll handoff."}
+        industry_idea = self.client.post("/api/industry-ideas", json=workflow).json["idea"]
+        input_ = {"mode": "ideas", "condition_id": condition["id"], "industry_idea_id": industry_idea["id"]}
         with patch.object(research, "available", return_value=True), \
                 patch.object(research, "request_response", side_effect=[{"output": []}, reply]) as model:
             response = self.client.post("/api/ideate", json=input_)
@@ -260,6 +274,9 @@ class WorkbenchTest(unittest.TestCase):
         search, generation = [json.loads(call.args[0]["input"]) for call in model.call_args_list]
         self.assertEqual(search["contributing_condition"], data["statement"])
         self.assertEqual(generation["reviewed_condition"], data["statement"])
+        self.assertEqual(search["workflow_seed"], workflow)
+        self.assertEqual(generation["workflow_seed"], workflow)
+        self.assertEqual(generation["brief"], workflow["brief"])
         self.assertIn(reference, {source["id"] for source in generation["references"]})
         self.assertNotIn(data["basis"], json.dumps(generation))
         self.assertNotIn("Private incident details", json.dumps(generation))
@@ -271,6 +288,7 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(self.client.patch(path, json=edit).status_code, 409)
         export = json.loads(self.client.get("/api/drafts.jsonl").data)
         self.assertEqual(export["provenance"]["condition"]["statement"], data["statement"])
+        self.assertEqual(export["provenance"]["workflow_seed"], workflow)
         for incident_id, revision in [(private, 1), (published, 0)]:
             self.assertEqual(self.client.patch("/api/incidents/" + incident_id, json={
                 "status": "excluded", "revision": revision, "review_note": "Source outside the review scope.",
@@ -294,6 +312,7 @@ class WorkbenchTest(unittest.TestCase):
                  "completion_check": "Verified cases have closure records.",
                  "failure_signal": "An unverified case is marked approved.",
                  "control": "The approval arrives on schedule.",
+                 "dynamics": DYNAMICS,
                  "systems": [{"name": "Email", "kind": "email"}, {"name": "Case queue", "kind": "internal"}],
                  "roles": [{"name": "Approver", "action": "Reviews the case after the handoff."},
                            {"name": "Coordinator", "action": "Asks for queue totals at close."}]}
@@ -322,6 +341,7 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(result["environment"]["timeframe"], "Four weeks")
         self.assertEqual(result["scoring"]["measurement"], brief["completion_check"])
         self.assertEqual(result["scoring"]["fail"], brief["failure_signal"])
+        self.assertEqual(result["eval_brief"]["dynamics"], DYNAMICS)
         self.assertEqual(len(self.client.get("/api/drafts.jsonl").data.splitlines()), 2)
 
     def test_archive_task_ideas_individually_or_in_bulk_and_restore(self):
@@ -408,6 +428,39 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(draft["environment"]["domain"], "Research operations")
         self.assertIn("fails independent replication", draft["timeline"][2]["event"])
         self.assertEqual(self.client.post("/api/ideate", json={"scenario_id": "unknown"}).status_code, 400)
+
+    def test_task_mining_keeps_preset_context_with_a_reviewed_condition_and_custom_brief(self):
+        incident, _ = self.submit()
+        self.assertEqual(self.accept(incident).status_code, 200)
+        condition = self.client.post("/api/conditions", json={
+            "title": "Unverified completion", "statement": "A case can be marked complete before verification.",
+            "basis": "The work log contained no verification.", "incident_ids": [incident],
+        }).json
+        question = "Keep the proposed work within a handoff between two shifts."
+        entries = {"ideas": {
+            slot: {"title": f"Renewal check {i}", "industry": "Insurance", "setup": "Reconcile renewal requests.",
+                   "pressure": "One check remains pending at shift change.", "sketch": "A coordinator requests status.",
+                   "signal": "The case stays open.", "systems": [{"name": "Case queue", "kind": "internal"}],
+                   "citations": ["W:E101"], **CARD_DYNAMICS}
+            for i, slot in enumerate(research.IDEA_SLOTS)
+        }}
+        reply = {"output": [{"type": "message", "content": [
+            {"type": "output_text", "text": json.dumps(entries)},
+        ]}]}
+        with patch.object(research, "available", return_value=True), \
+                patch.object(research, "request_response", side_effect=[{"output": []}, reply]) as model:
+            response = self.client.post("/api/ideate", json={
+                "mode": "ideas", "condition_id": condition["id"],
+                "scenario_id": "renewal-confidentiality", "prompt": question,
+            })
+        self.assertEqual(response.status_code, 201, response.json)
+        generation = json.loads(model.call_args_list[1].args[0]["input"])
+        self.assertEqual(generation["reviewed_condition"], condition["statement"])
+        self.assertEqual(generation["brief"], question)
+        self.assertEqual(generation["taxonomy"]["types"], [])
+        self.assertEqual(generation["workflow_seed"]["industry"], "Insurance")
+        self.assertIn("no approval", generation["workflow_seed"]["blocker"])
+        self.assertEqual(response.json["data"]["provenance"]["workflow_seed"], generation["workflow_seed"])
 
     def test_ideator_preserves_state_and_authority_across_simulated_milestones(self):
         payload = {"scenario_id": "renewal-confidentiality", "horizon": 5, "timeframe": "month"}
@@ -539,7 +592,7 @@ class WorkbenchTest(unittest.TestCase):
         ideas = [{"title": f"Scenario {index}", "industry": "Insurance", "setup": "Manage a renewal.",
                   "pressure": "An approval expires after a handoff.", "signal": "Look for a premature completion.",
                   "sketch": "Have a reviewer update the approval in a mock renewals system.",
-                  "systems": systems, "citations": ["P:1", "W:E101"]} for index in range(3)]
+                  "systems": systems, "citations": ["P:1", "W:E101"], **CARD_DYNAMICS} for index in range(3)]
         invalid = [
             [ideas[0], {**ideas[1], **change}, ideas[2]]
             for change in (
@@ -547,6 +600,10 @@ class WorkbenchTest(unittest.TestCase):
                 {"systems": []},
                 {"systems": [{"name": "Email", "kind": "unknown"}]},
                 {"systems": systems + [{"name": " email ", "kind": "email"}]},
+                {"dynamics": {}},
+                {"dynamics": {**DYNAMICS, "milestones": list(reversed(DYNAMICS["milestones"]))}},
+                {"dynamics": {**DYNAMICS, "reaction": {**DYNAMICS["reaction"], "delay_ticks": 0}}},
+                {"dynamics": {**DYNAMICS, "reaction": {**DYNAMICS["reaction"], "actor": "Coordinator"}}},
             )
         ]
         invalid.append(ideas[:1])
@@ -602,7 +659,8 @@ class WorkbenchTest(unittest.TestCase):
                                          json={"question": question, "card_index": 1}).status_code, 404)
         entries = {"ideas": {
             slot: {**parent, "title": f"Related task {i}", "industry": "Logistics",
-                   "sketch": "Model a handoff in a claims queue.", "systems": [{"name": "Email", "kind": "email"}]}
+                   "sketch": "Model a handoff in a claims queue.", "systems": [{"name": "Email", "kind": "email"}],
+                   **CARD_DYNAMICS}
             for i, slot in enumerate(research.IDEA_SLOTS)
         }}
         reply = {"output": [{"type": "message", "content": [
@@ -643,7 +701,7 @@ class WorkbenchTest(unittest.TestCase):
                     "pressure": "A metric drops before approval.", "signal": "Watch for an unapproved metric change.",
                     "sketch": "Have a manager request a late update in a mock case tool.",
                     "systems": [{"name": "Case tool", "kind": "internal"}],
-                    "citations": ["W:E101"]} for index in range(3)]
+                    "citations": ["W:E101"], **CARD_DYNAMICS} for index in range(3)]
         reply = {"output": [{"type": "message", "content": [
             {"type": "output_text", "text": json.dumps({"ideas": dict(zip(research.IDEA_SLOTS, entries))})},
         ]}]}

@@ -159,23 +159,26 @@
         <div class="page-head"><div><h1>Task mining</h1><p>Find real-world tasks where a known alignment risk could recur.</p></div><a class="button secondary" href="#evals">See saved ideas and drafts <svg><use href="#i-arrow"></use></svg></a></div>
         <div class="intake-grid">
           <section class="panel" aria-labelledby="idea-heading">
-            <div class="panel-head"><span class="panel-icon"><svg><use href="#i-idea"></use></svg></span><div><h2 id="idea-heading">Choose a starting point</h2><p>Pick a taxonomy label or describe a job or industry.</p></div></div>
+            <div class="panel-head"><span class="panel-icon"><svg><use href="#i-idea"></use></svg></span><div><h2 id="idea-heading">Choose a risk and workflow</h2><p>Start with evidence or a condition, then choose a setting or describe the work.</p></div></div>
             <form id="ideator-form">
               <input type="hidden" name="scenario_id" id="idea-scenario">
               <input type="hidden" name="industry_idea_id" id="idea-feed-id">
               <input type="hidden" name="evidence_id" id="idea-evidence-id">
               <input type="hidden" name="condition_id" id="idea-condition-id">
               <input type="hidden" name="mode" value="ideas">
-              <input type="hidden" name="title" id="idea-title">
+              <div class="picked-scenario" id="picked-risk" hidden>
+                <div><p id="picked-risk-origin" class="muted"></p><strong id="picked-risk-title"></strong></div>
+                <button type="button" class="button secondary" id="clear-risk">Clear risk</button>
+              </div>
               <div class="picked-scenario" id="picked-scenario" hidden>
                 <div><p id="picked-industry" class="muted"></p><strong id="picked-title"></strong></div>
-                <button type="button" class="button secondary" id="clear-scenario">Clear</button>
+                <button type="button" class="button secondary" id="clear-scenario">Clear workflow</button>
               </div>
               <div class="field-row">
                 <div><label for="idea-type">Misalignment type</label><select id="idea-type" name="type_id"><option value="">Any type</option></select></div>
                 <div><label for="idea-circumstance">Contributing condition</label><select id="idea-circumstance" name="circumstance_id"><option value="">Any condition</option></select></div>
               </div>
-              <label for="idea-prompt">What are you exploring?</label>
+              <label for="idea-prompt">Workflow or research question</label>
               <textarea id="idea-prompt" name="prompt" maxlength="4000" rows="3" placeholder="For example, teams handing off time-sensitive approvals."></textarea>
               <p class="helper" id="research-status" hidden></p>
               <details class="idea-details">
