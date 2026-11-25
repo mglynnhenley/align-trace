@@ -400,7 +400,9 @@ def discover_incidents():
             stats["coverage_added"] += db().executemany(
                 """INSERT INTO incident_sources (incident_id, publisher, source_key, url, title, excerpt,
                                                   published_at, case_specific) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(incident_id, publisher, source_key) DO UPDATE SET case_specific=excluded.case_specific
+                   ON CONFLICT(incident_id, publisher, source_key) DO UPDATE SET
+                       url=excluded.url, title=excluded.title, excerpt=excluded.excerpt,
+                       published_at=excluded.published_at, case_specific=excluded.case_specific
                    WHERE incident_sources.case_specific<>excluded.case_specific""",
                 [(incident_id, incident_discovery.PUBLISHER, source["key"], source["url"],
                   source["title"], source["excerpt"], source["published_at"], source["case_specific"])

@@ -200,6 +200,18 @@ class WorkbenchTest(unittest.TestCase):
             _, _, seed, _ = task_mining_seed({"evidence_id": existing}, CATALOG, self.version, "")
         self.assertNotIn("public_incident", seed)
 
+        revised = incident_discovery.parse_feed(f"""<feed xmlns="http://www.w3.org/2005/Atom">
+          <entry><id>shared</id><title>Dedicated report</title><summary>The third account was verified.</summary>
+            <link href="{shared_only}#timeline"/>
+          </entry>
+        </feed>""".encode())
+        with patch.object(incident_discovery, "fetch", return_value=revised):
+            self.assertEqual(self.client.post("/api/incidents/discover", json={}).status_code, 200)
+        with app.app_context():
+            _, _, seed, _ = task_mining_seed({"evidence_id": existing}, CATALOG, self.version, "")
+        self.assertEqual(seed["public_incident"]["title"], "Dedicated report")
+        self.assertEqual(seed["public_incident"]["excerpt"], "The third account was verified.")
+
     def test_discovery_reuses_manually_reviewed_case_with_timeline_link(self):
         case = "https://misaligned.fyi/cases/fixture"
         manual_link = case + "/?from=updates#timeline"
