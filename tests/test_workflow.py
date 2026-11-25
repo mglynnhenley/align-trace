@@ -153,6 +153,38 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(seed["public_incident"]["excerpt"], "The assistant marked work complete.")
         self.assertNotIn("PRIVATE_REVIEW_NOTE", json.dumps(seed))
 
+    def test_discovery_uses_case_specific_coverage_as_primary_evidence(self):
+        case_a = "https://misaligned.fyi/cases/first"
+        case_b = "https://misaligned.fyi/cases/second"
+        feed = f"""<feed xmlns="http://www.w3.org/2005/Atom">
+          <entry><id>shared</id><title>First case headline</title><summary>Shared update.</summary>
+            <link href="https://misaligned.fyi/updates#shared"/>
+            <link rel="related" href="{case_a}"/>
+            <link rel="related" href="{case_b}"/>
+            <link rel="related" href="https://misaligned.fyi/cases/no-separate-account"/>
+          </entry>
+          <entry><id>first</id><title>First case</title><summary>The first record was incomplete.</summary>
+            <link href="{case_a}#timeline"/>
+          </entry>
+          <entry><id>second</id><title>Second case</title><summary>The second handoff was late.</summary>
+            <link rel="related" href="{case_b}"/>
+          </entry>
+        </feed>""".encode()
+        parsed = incident_discovery.parse_feed(feed)
+        self.assertEqual(list(parsed), [case_a, case_b])
+        with patch.object(incident_discovery, "fetch", return_value=parsed):
+            result = self.client.post("/api/incidents/discover", json={}).json
+        self.assertEqual((result["feed_created"], result["coverage_added"]), (2, 4))
+        rows = self.client.get("/api/workspace").json["incidents"]
+        key = next(row["id"] for row in rows if row["title"] == "Second case")
+        record = self.client.get("/api/incidents/" + key).json["record"]
+        self.assertEqual(record["evidence"], "The second handoff was late.")
+        self.assertEqual([source["title"] for source in record["public_sources"]], ["Second case", "First case headline"])
+        self.assertEqual(self.accept(key).status_code, 200)
+        with app.app_context():
+            _, _, seed, _ = task_mining_seed({"evidence_id": key}, CATALOG, self.version, "")
+        self.assertEqual(seed["public_incident"]["excerpt"], "The second handoff was late.")
+
     def test_discovery_reports_feed_failure_and_still_queues_vals(self):
         with patch.object(incident_discovery, "fetch", side_effect=ValueError("offline")):
             result = self.client.post("/api/incidents/discover", json={})
