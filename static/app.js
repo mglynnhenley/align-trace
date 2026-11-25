@@ -873,11 +873,19 @@ function openIdeaCards(id, draft, focusIndex) {
     workflow && node("p", {}, node("strong", {}, "Starting workflow"), " ", workflow),
     (openParent || openSeed || openCondition) && node("div", { class: "dialog-actions idea-provenance" }, openParent, openSeed, openCondition),
     node("div", { class: "idea-cards" }, cards),
-    draft.public_workflow_found === false && node("p", { class: "muted" }, "Public workflow search returned no usable excerpts."),
+    workflowSearchNote(draft),
     draft.sources_unavailable?.length ? node("p", { class: "muted" }, "Unavailable sources ",
       draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null);
   if (cards[focusIndex]) cards[focusIndex].focus();
   else if (parent) $("#detail-title").focus();
+}
+
+function workflowSearchNote(draft) {
+  if (draft.public_workflow_search === "unavailable") {
+    return node("p", { class: "muted" }, "Public workflow search was unavailable. The draft used the other available inputs.");
+  }
+  return draft.public_workflow_found === false &&
+    node("p", { class: "muted" }, "Public workflow search returned no usable excerpts.");
 }
 
 function openDraft(id, draft) {
@@ -944,8 +952,7 @@ function openDraft(id, draft) {
         node("ul", { class: "citation-list" }, draft.citations.map(item =>
           node("li", {}, externalLink(item.url, item.title), " · ", item.section)))],
       isResearch && [
-        draft.public_workflow_found === false && node("p", { class: "muted" },
-          "Public workflow search returned no usable excerpts."),
+        workflowSearchNote(draft),
         draft.citations.length ? node("ul", { class: "citation-list" }, draft.citations.map(item =>
           node("li", {}, externalLink(item.url, item.title), " · ", item.section, " ", node("span", { class: "mono" }, item.id),
             item.excerpt && node("details", { class: "research-excerpt" },
@@ -994,6 +1001,16 @@ function showIncident({ record, types, circumstances }) {
   const note = node("textarea", { id: "review-note", name: "review_note", maxlength: 4000, rows: 2 });
   note.value = record.review_note;
   const save = node("button", { class: "button primary", type: "submit" }, "Accept evidence");
+  const saveDetails = button("Save review details");
+  const factLabels = {
+    setting: "Setting", task: "Assigned task", expected_behavior: "Expected behaviour",
+    observed_behavior: "Observed behaviour", outcome: "Outcome", unknowns: "Unknowns or missing evidence",
+  };
+  const factFields = Object.entries(factLabels).map(([key, label]) => {
+    const input = node("textarea", { id: "fact-" + key, name: key, maxlength: 1600, rows: 2 });
+    input.value = record.facts?.[key] || "";
+    return node("div", {}, node("label", { for: input.id }, label), input);
+  });
   const exclude = button("Exclude");
   const reopen = record.status !== "pending" && button("Return to review");
   const mine = (record.status === "accepted" || (vals && record.status === "pending"))
@@ -1006,8 +1023,9 @@ function showIncident({ record, types, circumstances }) {
     ] : "No matches were found. Choose labels after reading the evidence."),
     checkList("Misalignment types", "type_ids", types, "Type ID", "Name", record.type_ids),
     checkList("Circumstances", "circumstance_ids", circumstances, "Circumstance ID", "Label", record.circumstance_ids),
+    node("details", { class: "idea-details" }, node("summary", {}, "Incident facts"), factFields),
     node("label", { for: "review-note" }, "Review note"), note, error,
-    node("div", { class: "dialog-actions" }, save, exclude, reopen, !vals && mine));
+    node("div", { class: "dialog-actions" }, save, saveDetails, exclude, reopen, !vals && mine));
   useSuggestions.addEventListener("click", () => {
     const ids = new Set(suggestions.map(item => item.id));
     $$("input[type=checkbox]", form).forEach(input => { if (ids.has(input.value)) input.checked = true; });
@@ -1021,9 +1039,11 @@ function showIncident({ record, types, circumstances }) {
       await api("/api/incidents/" + record.id, "PATCH", {
         status, revision: record.revision, review_note: data.get("review_note"),
         type_ids: data.getAll("type_ids"), circumstance_ids: data.getAll("circumstance_ids"),
+        facts: Object.fromEntries(Object.keys(factLabels).map(key => [key, data.get(key)])),
       });
       dialog.close();
-      flash(status === "pending" ? "Returned to review." : status === "accepted" ? "Evidence accepted." : "Evidence excluded.");
+      flash(status === record.status ? "Review details saved." :
+        status === "pending" ? "Returned to review." : status === "accepted" ? "Evidence accepted." : "Evidence excluded.");
       await loadWorkspace();
     } catch (failure) {
       if (dialog.open) showError(error, failure.message);
@@ -1033,11 +1053,12 @@ function showIncident({ record, types, circumstances }) {
     }
   };
   form.addEventListener("submit", event => { event.preventDefault(); update("accepted"); });
+  saveDetails.addEventListener("click", () => update(record.status));
   exclude.addEventListener("click", () => update("excluded"));
   if (reopen) reopen.addEventListener("click", () => update("pending"));
   if (mine) mine.addEventListener("click", () => startTaskMining({
     origin: vals ? (record.status === "pending" ? "Vals AI · suggested labels" : "Vals AI · reviewed labels")
-      : "Reviewed evidence · labels only",
+      : record.public_sources?.length ? "Published evidence · reviewed labels" : "Reviewed evidence · labels only",
     title: vals ? record.title : record.id, evidenceId: record.id,
   }));
   const related = (workspace.conditions || []).filter(condition => condition.incident_ids.includes(record.id));
@@ -1054,9 +1075,15 @@ function showIncident({ record, types, circumstances }) {
       node("h3", {}, "Example task idea"), node("p", {}, vals.idea),
       mine && node("div", { class: "dialog-actions" }, mine),
     ] : [
-      node("h3", {}, "Observed evidence"), node("p", { class: "raw-evidence" }, record.evidence),
+      node("h3", {}, record.public_sources?.length ? "Publisher summary" : "Observed evidence"),
+      node("p", { class: "raw-evidence" }, record.evidence),
       record.context && node("h3", {}, "Context"), record.context && node("p", { class: "raw-evidence" }, record.context),
       record.source_url && node("span", { class: "source-action" }, externalLink(record.source_url, "Open evidence source")),
+      record.public_sources?.length && node("details", { class: "idea-details" },
+        node("summary", {}, "Source coverage"), node("ul", { class: "citation-list" },
+          record.public_sources.map(source => node("li", {}, externalLink(source.url, source.title),
+            source.published_at && node("p", { class: "muted" }, source.published_at.slice(0, 10)),
+            node("p", { class: "raw-evidence" }, source.excerpt))))),
     ],
     (related.length || addCondition) ? [
       node("h3", {}, "Shared conditions"),
@@ -1262,6 +1289,27 @@ $("#sync").addEventListener("click", async event => {
   } catch (failure) {
     flash(failure.message);
   } finally {
+    control.disabled = false;
+  }
+});
+$("#discover-incidents").addEventListener("click", async event => {
+  const control = event.currentTarget;
+  control.disabled = true;
+  control.setAttribute("aria-busy", "true");
+  try {
+    const result = await api("/api/incidents/discover", "POST", {});
+    const queued = result.vals_created + result.feed_created;
+    $("#ledger-status").value = "pending";
+    ledgerPage = 0;
+    await loadWorkspace();
+    const counts = queued ? `${queued} incidents queued.` : "No new incidents.";
+    const coverage = result.coverage_added ? ` ${result.coverage_added} source entries added.` : "";
+    const unavailable = result.feed_status === "unavailable" ? " The misaligned.fyi feed was unavailable." : "";
+    flash(counts + coverage + unavailable);
+  } catch (failure) {
+    flash(failure.message);
+  } finally {
+    control.removeAttribute("aria-busy");
     control.disabled = false;
   }
 });

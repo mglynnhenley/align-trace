@@ -14,6 +14,7 @@ import routing
 
 MAX_BYTES = 2_000_000
 MAX_FINDINGS = 8
+HTML_TYPES = ("text/html", "application/xhtml+xml")
 ARXIV_ID = r"(?:\d{4}\.\d{4,5}|[a-z.-]+/\d{7})(?:v\d+)?"
 ARTICLE_BODY = re.compile(r"results?|findings|observations?|case stud|evaluation|experiments?|discussion", re.I)
 RESULTS = re.compile(r"results?|findings|observations?|case stud", re.I)
@@ -73,7 +74,7 @@ class ArticleConnection(http.client.HTTPConnection):
             raise
 
 
-def fetch(url):
+def fetch(url, *, content_types=HTML_TYPES):
     deadline = time.monotonic() + 12
     for _ in range(5):
         parts = urlsplit(url)
@@ -87,7 +88,7 @@ def fetch(url):
         try:
             target = parts.path + ("?" + parts.query if parts.query else "")
             conn.request("GET", target, headers={
-                "User-Agent": "AlignTrace source reader/1.0", "Accept": "text/html,application/xhtml+xml",
+                "User-Agent": "AlignTrace source reader/1.0", "Accept": ",".join(content_types),
                 "Accept-Encoding": "identity", "Connection": "close",
             })
             response = conn.getresponse()
@@ -99,8 +100,10 @@ def fetch(url):
                 continue
             if response.status != 200:
                 raise ValueError(f"The source returned HTTP {response.status}. Try its public HTML page or paste an excerpt.")
-            if response.headers.get_content_type() not in {"text/html", "application/xhtml+xml"}:
-                raise ValueError("This link does not serve a readable HTML page. Try the HTML version or paste an excerpt.")
+            if response.headers.get_content_type() not in content_types:
+                if content_types == HTML_TYPES:
+                    raise ValueError("This link does not serve a readable HTML page. Try the HTML version or paste an excerpt.")
+                raise ValueError("The source did not return the expected content type.")
             size = response.getheader("Content-Length", "")
             if size.isdecimal() and int(size) > MAX_BYTES:
                 raise ValueError("This page exceeds the 2 MB import limit. Paste the relevant excerpt instead.")

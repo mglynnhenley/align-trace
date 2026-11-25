@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from workbook import digest, now
@@ -48,6 +49,16 @@ CREATE TABLE IF NOT EXISTS condition_incidents (
     incident_id TEXT NOT NULL REFERENCES incidents(id),
     PRIMARY KEY (condition_id, incident_id)
 );
+CREATE TABLE IF NOT EXISTS incident_sources (
+    incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+    publisher TEXT NOT NULL, source_key TEXT NOT NULL,
+    url TEXT NOT NULL, title TEXT NOT NULL, excerpt TEXT NOT NULL, published_at TEXT NOT NULL,
+    PRIMARY KEY (incident_id, publisher, source_key)
+);
+CREATE TABLE IF NOT EXISTS incident_review_facts (
+    incident_id TEXT PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE,
+    data TEXT NOT NULL
+);
 CREATE INDEX IF NOT EXISTS incidents_status ON incidents(status, created_at);
 CREATE INDEX IF NOT EXISTS drafts_evidence ON drafts(evidence_id);
 """
@@ -62,10 +73,9 @@ def connect():
 
 
 def init():
-    with connect() as db:
+    with closing(connect()) as db, db:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
-    db.close()
 
 
 def install(db, catalog):
@@ -80,13 +90,25 @@ def install(db, catalog):
     return version
 
 
+class WorkbookNotImported(LookupError):
+    pass
+
+
 def current(db):
-    row = db.execute(
-        """SELECT data, version, synced_at FROM workbook_state
-           JOIN catalog_versions ON catalog_versions.id=workbook_state.version WHERE singleton=1"""
-    ).fetchone()
+    try:
+        row = db.execute(
+            """SELECT data, version, synced_at FROM workbook_state
+               JOIN catalog_versions ON catalog_versions.id=workbook_state.version WHERE singleton=1"""
+        ).fetchone()
+    except sqlite3.OperationalError:
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='workbook_state'").fetchone():
+            raise
+        row = None
     if row is None:
-        raise LookupError("The workbook has not been imported.")
+        raise WorkbookNotImported(
+            "The workbook has not been imported. Choose Sync workbook or run "
+            "`python app.py import-workbook` on the server."
+        )
     return json.loads(row["data"]), row["version"], row["synced_at"]
 
 
