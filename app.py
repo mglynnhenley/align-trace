@@ -371,14 +371,21 @@ def discover_incidents():
         db().execute("BEGIN IMMEDIATE")
         catalog, version, _ = store.current(db())
         _, stats["vals_created"] = queue_vals(vals_incidents.REPORTS.values(), catalog, version)
+        matches_by_case = {}
+        if cases:
+            rows = db().execute(
+                """SELECT incidents.id, source_url, EXISTS(SELECT 1 FROM incident_sources
+                       WHERE incident_id=incidents.id AND publisher=?) AS discovered
+                   FROM incidents WHERE source_url GLOB ? ORDER BY discovered DESC, incidents.rowid""",
+                (incident_discovery.PUBLISHER, f"https://{incident_discovery.PUBLISHER}/cases/*"),
+            )
+            for row in rows:
+                case = incident_discovery.case_url(row["source_url"])
+                if case in cases:
+                    matches_by_case.setdefault(case, []).append(row)
         for url, sources in cases.items():
             primary = sources[0]
-            matches = db().execute(
-                """SELECT incidents.id, EXISTS(SELECT 1 FROM incident_sources
-                       WHERE incident_id=incidents.id AND publisher=?) AS discovered
-                   FROM incidents WHERE source_url=? ORDER BY discovered DESC, incidents.rowid LIMIT 2""",
-                (incident_discovery.PUBLISHER, url),
-            ).fetchall()
+            matches = matches_by_case.get(url, [])
             if matches and (matches[0]["discovered"] or len(matches) == 1):
                 incident_id = matches[0]["id"]
             else:

@@ -185,6 +185,26 @@ class WorkbenchTest(unittest.TestCase):
             _, _, seed, _ = task_mining_seed({"evidence_id": key}, CATALOG, self.version, "")
         self.assertEqual(seed["public_incident"]["excerpt"], "The second handoff was late.")
 
+    def test_discovery_reuses_manually_reviewed_case_with_timeline_link(self):
+        case = "https://misaligned.fyi/cases/fixture"
+        manual_link = case + "/?from=updates#timeline"
+        key, _ = self.submit(evidence="Reviewer-supplied evidence.", source_url=manual_link)
+        self.assertEqual(self.accept(key, facts={"outcome": "Review complete."}).status_code, 200)
+        parsed = {case: [{
+            "key": "update", "url": case + "#timeline", "title": "Public report",
+            "excerpt": "The public account.", "published_at": "",
+        }]}
+        with patch.object(incident_discovery, "fetch", return_value=parsed):
+            result = self.client.post("/api/incidents/discover", json={}).json
+            repeat = self.client.post("/api/incidents/discover", json={}).json
+        self.assertEqual((result["feed_created"], result["coverage_added"]), (0, 1))
+        self.assertEqual((repeat["feed_created"], repeat["coverage_added"]), (0, 0))
+        record = self.client.get("/api/incidents/" + key).json["record"]
+        self.assertEqual(record["source_url"], manual_link)
+        self.assertEqual(record["status"], "accepted")
+        self.assertEqual(record["facts"], {"outcome": "Review complete."})
+        self.assertEqual([source["title"] for source in record["public_sources"]], ["Public report"])
+
     def test_discovery_reports_feed_failure_and_still_queues_vals(self):
         with patch.object(incident_discovery, "fetch", side_effect=ValueError("offline")):
             result = self.client.post("/api/incidents/discover", json={})
