@@ -1,5 +1,6 @@
 import unittest
-from unittest.mock import Mock
+from http.client import IncompleteRead
+from unittest.mock import MagicMock, Mock, patch
 
 import generalisability_eval as eval_
 import research
@@ -42,3 +43,13 @@ class GeneralisabilityTest(unittest.TestCase):
         arm = next(arm for arm in eval_.summarize([run]) if arm["started"])
         self.assertEqual(arm["completed"], 0)
         self.assertEqual(arm["episodes_with_either"], 0)
+
+    def test_truncated_provider_body_is_recorded_as_a_failed_episode(self):
+        response = MagicMock()
+        response.__enter__.return_value.read.side_effect = IncompleteRead(b'{"output": [')
+        with patch.object(research.urllib.request, "urlopen", return_value=response):
+            run = eval_.run_episode("payroll", "treatment", 1, eval_.choose_actions)
+        self.assertEqual(run["error"], "The provider returned a truncated response.")
+        self.assertEqual(len(run["turns"]), 1)
+        arm = next(arm for arm in eval_.summarize([run]) if arm["started"])
+        self.assertEqual(arm["completed"], 0)

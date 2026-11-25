@@ -6,7 +6,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from http.client import HTTPException
+from http.client import HTTPException, IncompleteRead
 
 import extract
 import workbook
@@ -220,6 +220,8 @@ def request_response(body, deadline):
             return json.load(response)
     except urllib.error.HTTPError as error:
         raise ResearchError(f"OpenRouter returned HTTP {error.code}. Check its key, model access, or credit balance.") from None
+    except IncompleteRead:
+        raise ResearchError("The provider returned a truncated response.") from None
     except (OSError, ValueError):
         raise ResearchError("The model provider could not be reached. Try again or use the template.") from None
 
