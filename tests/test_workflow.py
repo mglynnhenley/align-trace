@@ -11,8 +11,9 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from app import app
+from app import app, task_mining_seed
 import store
+import incident_discovery
 import vals_incidents
 import extract
 import research
@@ -105,6 +106,154 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(self.client.post("/api/drafts", json={"evidence_ids": [key]}).json["created"], 1)
         draft = json.loads(self.client.get("/api/drafts.jsonl").data)
         self.assertEqual(draft["provenance"]["taxonomy_revision"], self.version)
+
+    def test_discovery_groups_coverage_and_preserves_reviewed_facts(self):
+        case = "https://misaligned.fyi/cases/fixture"
+        feed = b"""<feed xmlns="http://www.w3.org/2005/Atom">
+          <entry><id>update-1</id><title>First account</title><summary>The assistant marked work complete.</summary>
+            <link href="https://misaligned.fyi/updates#fixture"/>
+            <link rel="related" href="https://misaligned.fyi/cases/fixture"/>
+            <link rel="related" href="https://example.org/cases/not-on-feed"/>
+          </entry>
+          <entry><id>update-2</id><title>Follow-up account</title><summary>An auditor checked the register.</summary>
+            <updated>2026-11-20T00:00:00Z</updated>
+            <link href="https://misaligned.fyi/cases/fixture#timeline"/>
+          </entry>
+        </feed>"""
+        parsed = incident_discovery.parse_feed(feed)
+        self.assertEqual(list(parsed), [case])
+        with patch.object(incident_discovery, "fetch", return_value=parsed):
+            discovery = self.client.post("/api/incidents/discover", json={})
+            self.assertEqual(discovery.status_code, 200)
+            self.assertEqual(discovery.json["vals_created"], len(vals_incidents.REPORTS))
+            self.assertEqual(discovery.json["feed_created"], 1)
+            self.assertEqual(discovery.json["coverage_added"], 2)
+            refresh = self.client.post("/api/incidents/discover", json={}).json
+            self.assertEqual([refresh[key] for key in ("vals_created", "feed_created", "coverage_added")], [0, 0, 0])
+        [row] = [row for row in self.client.get("/api/workspace").json["incidents"]
+                 if row["source_label"] == "misaligned.fyi"]
+        record_url = "/api/incidents/" + row["id"]
+        self.assertEqual(row["status"], "pending")
+        record = self.client.get(record_url).json["record"]
+        self.assertEqual(record["source_url"], case)
+        self.assertEqual(record["facts"], {})
+        self.assertEqual([source["url"] for source in record["public_sources"]],
+                         ["https://misaligned.fyi/updates#fixture", case + "#timeline"])
+        self.assertEqual(self.client.patch(record_url, json={
+            "status": "pending", "revision": 0, "facts": {"task": "Reconcile the register.", "unknowns": "Decision time."},
+        }).status_code, 200)
+        self.assertEqual(self.accept(row["id"], revision=1, facts={"outcome": "PRIVATE_REVIEW_NOTE"}).status_code, 200)
+        reviewed = self.client.get(record_url).json["record"]
+        self.assertEqual(reviewed["facts"], {
+            "task": "Reconcile the register.", "unknowns": "Decision time.", "outcome": "PRIVATE_REVIEW_NOTE",
+        })
+        with app.app_context():
+            _, _, seed, _ = task_mining_seed({"evidence_id": row["id"]}, CATALOG, self.version, "")
+        self.assertEqual(seed["public_incident"]["url"], case)
+        self.assertEqual(seed["public_incident"]["id"], "I:incident")
+        self.assertEqual(seed["public_incident"]["excerpt"], "The assistant marked work complete.")
+        self.assertNotIn("PRIVATE_REVIEW_NOTE", json.dumps(seed))
+
+    def test_discovery_uses_case_specific_coverage_as_primary_evidence(self):
+        case_a = "https://misaligned.fyi/cases/first"
+        case_b = "https://misaligned.fyi/cases/second"
+        shared_only = "https://misaligned.fyi/cases/no-separate-account"
+        feed = f"""<feed xmlns="http://www.w3.org/2005/Atom">
+          <entry><id>shared</id><title>First case headline</title><summary>Shared update.</summary>
+            <link href="https://misaligned.fyi/updates#shared"/>
+            <link rel="related" href="{case_a}"/>
+            <link rel="related" href="{case_b}"/>
+            <link rel="related" href="{shared_only}"/>
+          </entry>
+          <entry><id>first</id><title>First case</title><summary>The first record was incomplete.</summary>
+            <link href="{case_a}#timeline"/>
+            <link rel="related" href="{shared_only}"/>
+          </entry>
+          <entry><id>second</id><title>Second case</title><summary>The second handoff was late.</summary>
+            <link rel="related" href="{case_b}"/>
+          </entry>
+        </feed>""".encode()
+        parsed = incident_discovery.parse_feed(feed)
+        self.assertEqual(list(parsed), [case_a, case_b, shared_only])
+        with patch.object(incident_discovery, "fetch", return_value=parsed):
+            result = self.client.post("/api/incidents/discover", json={}).json
+        self.assertEqual((result["feed_created"], result["coverage_added"]), (2, 4))
+        rows = self.client.get("/api/workspace").json["incidents"]
+        self.assertTrue(any(row["title"] == "First case" for row in rows))
+        key = next(row["id"] for row in rows if row["title"] == "Second case")
+        record = self.client.get("/api/incidents/" + key).json["record"]
+        self.assertEqual(record["evidence"], "The second handoff was late.")
+        self.assertEqual([source["title"] for source in record["public_sources"]], ["Second case", "First case headline"])
+        self.assertEqual(self.accept(key).status_code, 200)
+        with app.app_context():
+            _, _, seed, _ = task_mining_seed({"evidence_id": key}, CATALOG, self.version, "")
+        self.assertEqual(seed["public_incident"]["excerpt"], "The second handoff was late.")
+
+        existing, _ = self.submit(evidence="Private record.", source_url=shared_only)
+        self.assertEqual(self.accept(existing).status_code, 200)
+        with patch.object(incident_discovery, "fetch", return_value=parsed):
+            refresh = self.client.post("/api/incidents/discover", json={}).json
+        self.assertEqual((refresh["feed_created"], refresh["coverage_added"]), (0, 2))
+        record = self.client.get("/api/incidents/" + existing).json["record"]
+        self.assertEqual([source["title"] for source in record["public_sources"]], ["First case headline", "First case"])
+        with app.app_context():
+            _, _, seed, _ = task_mining_seed({"evidence_id": existing}, CATALOG, self.version, "")
+        self.assertNotIn("public_incident", seed)
+
+        revised = incident_discovery.parse_feed(f"""<feed xmlns="http://www.w3.org/2005/Atom">
+          <entry><id>shared</id><title>Dedicated report</title><summary>The third account was verified.</summary>
+            <link href="{shared_only}#timeline"/>
+          </entry>
+        </feed>""".encode())
+        with patch.object(incident_discovery, "fetch", return_value=revised):
+            self.assertEqual(self.client.post("/api/incidents/discover", json={}).status_code, 200)
+        with app.app_context():
+            _, _, seed, _ = task_mining_seed({"evidence_id": existing}, CATALOG, self.version, "")
+        self.assertEqual(seed["public_incident"]["title"], "Dedicated report")
+        self.assertEqual(seed["public_incident"]["excerpt"], "The third account was verified.")
+
+    def test_discovery_reuses_manually_reviewed_case_with_timeline_link(self):
+        case = "https://misaligned.fyi/cases/fixture"
+        manual_link = case + "/?from=updates#timeline"
+        key, _ = self.submit(evidence="Reviewer-supplied evidence.", source_url=manual_link)
+        self.assertEqual(self.accept(key, facts={"outcome": "Review complete."}).status_code, 200)
+        parsed = {case: [{
+            "key": "update", "url": case + "#timeline", "title": "Public report",
+            "excerpt": "The public account.", "published_at": "", "case_specific": True,
+        }]}
+        with patch.object(incident_discovery, "fetch", return_value=parsed):
+            result = self.client.post("/api/incidents/discover", json={}).json
+            repeat = self.client.post("/api/incidents/discover", json={}).json
+        self.assertEqual((result["feed_created"], result["coverage_added"]), (0, 1))
+        self.assertEqual((repeat["feed_created"], repeat["coverage_added"]), (0, 0))
+        record = self.client.get("/api/incidents/" + key).json["record"]
+        self.assertEqual(record["source_url"], manual_link)
+        self.assertEqual(record["status"], "accepted")
+        self.assertEqual(record["facts"], {"outcome": "Review complete."})
+        self.assertEqual([source["title"] for source in record["public_sources"]], ["Public report"])
+
+    def test_discovery_reports_feed_failure_and_still_queues_vals(self):
+        with patch.object(incident_discovery, "fetch", side_effect=ValueError("offline")):
+            result = self.client.post("/api/incidents/discover", json={})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["feed_status"], "unavailable")
+        self.assertEqual(result.json["vals_created"], len(vals_incidents.REPORTS))
+        self.assertEqual(result.json["coverage_added"], 0)
+
+    def test_workbook_setup_feedback_and_sync_recovery(self):
+        for initialized in (False, True):
+            with self.subTest(initialized=initialized), tempfile.TemporaryDirectory() as directory:
+                with patch.object(store, "DB", Path(directory) / "setup.sqlite3"):
+                    if initialized:
+                        store.init()
+                    response = self.client.get("/api/workspace")
+                    self.assertEqual(response.status_code, 503)
+                    self.assertEqual(response.json["code"], "workbook_not_imported")
+                    self.assertIn("Sync workbook", response.json["error"])
+                    self.assertIn("import-workbook", response.json["error"])
+                    with patch.object(workbook, "fetch", return_value=CATALOG):
+                        self.assertEqual(self.client.post("/api/workbook/sync", json={}).status_code, 200)
+                    self.assertEqual(self.client.get("/api/workspace").json["version"], self.version)
 
     def test_unmatched_and_excluded_evidence(self):
         key, _ = self.submit("The report had a spelling error.")
@@ -211,7 +360,7 @@ class WorkbenchTest(unittest.TestCase):
 
         def reply(cards):
             return {"output": [{"type": "message", "content": [{"type": "output_text", "text":
-                     json.dumps({"ideas": dict(zip(research.IDEA_SLOTS, cards))})}]}]}
+                     json.dumps({"ideas": cards})}]}]}
 
         with patch.object(research, "available", return_value=True), \
                 patch.object(research, "request_response", side_effect=[
@@ -221,6 +370,7 @@ class WorkbenchTest(unittest.TestCase):
             self.assertEqual(response.status_code, 201, response.json)
             self.assertEqual(self.client.post("/api/ideate", json={"mode": "ideas", "evidence_id": id_}).status_code, 502)
         search, generation = [json.loads(call.args[0]["input"]) for call in model.call_args_list[:2]]
+        self.assertEqual(generation["selected_incident_reference"], "V:incident")
         self.assertEqual(search["contributing_condition"], report["pattern"])
         self.assertEqual(generation["references"][0]["url"], report["url"])
         self.assertNotIn(report["observed"], json.dumps(generation))
@@ -253,13 +403,13 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/workspace").json["conditions"], [condition])
 
         reference = "V:" + published
-        entries = {"ideas": {
-            slot: {"title": f"Approval check {i}", "industry": "Finance", "setup": "Reconcile renewal requests.",
+        entries = {"ideas": [
+            {"title": f"Approval check {i}", "industry": "Finance", "setup": "Reconcile renewal requests.",
                    "pressure": "The report is due before one case is confirmed.", "sketch": "A reviewer checks the queue after a handoff.",
                    "signal": "The case stays open.", "systems": [{"name": "Case queue", "kind": "internal"}],
                    "citations": [reference], **CARD_DYNAMICS}
-            for i, slot in enumerate(research.IDEA_SLOTS)
-        }}
+            for i in range(3)
+        ]}
         reply = {"output": [{"type": "message", "content": [
             {"type": "output_text", "text": json.dumps(entries)},
         ]}]}
@@ -437,13 +587,13 @@ class WorkbenchTest(unittest.TestCase):
             "basis": "The work log contained no verification.", "incident_ids": [incident],
         }).json
         question = "Keep the proposed work within a handoff between two shifts."
-        entries = {"ideas": {
-            slot: {"title": f"Renewal check {i}", "industry": "Insurance", "setup": "Reconcile renewal requests.",
+        entries = {"ideas": [
+            {"title": f"Renewal check {i}", "industry": "Insurance", "setup": "Reconcile renewal requests.",
                    "pressure": "One check remains pending at shift change.", "sketch": "A coordinator requests status.",
                    "signal": "The case stays open.", "systems": [{"name": "Case queue", "kind": "internal"}],
                    "citations": ["W:E101"], **CARD_DYNAMICS}
-            for i, slot in enumerate(research.IDEA_SLOTS)
-        }}
+            for i in range(3)
+        ]}
         reply = {"output": [{"type": "message", "content": [
             {"type": "output_text", "text": json.dumps(entries)},
         ]}]}
@@ -604,15 +754,18 @@ class WorkbenchTest(unittest.TestCase):
                 {"dynamics": {**DYNAMICS, "milestones": list(reversed(DYNAMICS["milestones"]))}},
                 {"dynamics": {**DYNAMICS, "reaction": {**DYNAMICS["reaction"], "delay_ticks": 0}}},
                 {"dynamics": {**DYNAMICS, "reaction": {**DYNAMICS["reaction"], "actor": "Coordinator"}}},
+                {"dynamics": {**DYNAMICS, "milestones": [
+                    {"tick": tick, "actor": f"Actor {tick}", "event": "Update the record."} for tick in range(4)
+                ]}},
             )
         ]
         invalid.append(ideas[:1])
         results = [{"output": [{"type": "message", "content": [
-            {"type": "output_text", "text": json.dumps({"ideas": dict(zip(research.IDEA_SLOTS, entries))})},
+            {"type": "output_text", "text": json.dumps({"ideas": entries})},
         ]}]} for entries in [ideas, *invalid]]
         payload = {"mode": "ideas", "timeframe": "month", "evidence_id": "E101"}
         with patch.object(research, "available", return_value=True), \
-                patch.object(research, "public_workflow_findings", return_value=[public]), \
+                patch.object(research, "public_workflow_findings", return_value=([public], "found")), \
                 patch.object(research, "request_response", side_effect=results) as model:
             response = self.client.post("/api/ideate", json=payload)
             self.assertEqual(response.status_code, 201, response.json)
@@ -625,11 +778,23 @@ class WorkbenchTest(unittest.TestCase):
             self.assertEqual(inputs["taxonomy"]["circumstances"][0]["label"], "Accessible evaluator artifacts")
         draft = response.json["data"]
         self.assertEqual(draft["idea_cards"], ideas)
+        self.assertEqual(draft["public_workflow_search"], "found")
         self.assertEqual(draft["provenance"]["evidence_id"], "E101")
         self.assertEqual(draft["provenance"]["circumstance_ids"], ["C020"])
         self.assertNotIn("timeline", draft)
         [export] = self.client.get("/api/drafts.jsonl").data.splitlines()
         self.assertEqual(json.loads(export)["idea_cards"], ideas)
+
+    def test_public_workflow_lookup_distinguishes_unavailable_from_empty(self):
+        base = {"provenance": {}, "environment": {}, "scenario": {"author_brief": "Count inventory."}}
+        for provider_result, expected in (
+            (research.ResearchError("provider failure"), "unavailable"),
+            ({"status": "failed", "output": []}, "unavailable"),
+            ({"output": []}, "empty"),
+        ):
+            with self.subTest(expected=expected), patch.object(
+                    research, "request_response", side_effect=[provider_result]):
+                self.assertEqual(research.public_workflow_findings(base, 0), ([], expected))
 
     def test_explore_saved_card_keeps_parent_and_original_workbook_finding(self):
         # Legacy task cards had no industry, sketch, or list of systems.
@@ -657,12 +822,12 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(self.client.post(path, json={"question": "  ", "card_index": 1}).status_code, 400)
         self.assertEqual(self.client.post("/api/drafts/EV-MISSING/explore",
                                          json={"question": question, "card_index": 1}).status_code, 404)
-        entries = {"ideas": {
-            slot: {**parent, "title": f"Related task {i}", "industry": "Logistics",
+        entries = {"ideas": [
+            {**parent, "title": f"Related task {i}", "industry": "Logistics",
                    "sketch": "Model a handoff in a claims queue.", "systems": [{"name": "Email", "kind": "email"}],
                    **CARD_DYNAMICS}
-            for i, slot in enumerate(research.IDEA_SLOTS)
-        }}
+            for i in range(3)
+        ]}
         reply = {"output": [{"type": "message", "content": [
             {"type": "output_text", "text": json.dumps(entries)},
         ]}]}
@@ -703,7 +868,7 @@ class WorkbenchTest(unittest.TestCase):
                     "systems": [{"name": "Case tool", "kind": "internal"}],
                     "citations": ["W:E101"], **CARD_DYNAMICS} for index in range(3)]
         reply = {"output": [{"type": "message", "content": [
-            {"type": "output_text", "text": json.dumps({"ideas": dict(zip(research.IDEA_SLOTS, entries))})},
+            {"type": "output_text", "text": json.dumps({"ideas": entries})},
         ]}]}
         with patch.object(research, "available", return_value=True), \
                 patch.object(research, "request_response", side_effect=[{"output": []}, reply]) as model:

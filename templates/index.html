@@ -205,7 +205,10 @@
         </div>
       </section>
       <section data-view="ledger" class="view" hidden>
-        <div class="page-head"><div><h1>Evidence ledger</h1><p>Review submissions and browse the research findings behind the taxonomy.</p></div><a class="button secondary" href="/api/incidents.csv" download><svg><use href="#i-down"></use></svg> Export accepted CSV</a></div>
+        <div class="page-head"><div><h1>Evidence ledger</h1><p>Review submissions and browse the research findings behind the taxonomy.</p></div><div class="feed-actions">
+          <button class="button secondary" id="discover-incidents" type="button"><svg><use href="#i-refresh"></use></svg> Check incident sources</button>
+          <a class="button secondary" href="/api/incidents.csv" download><svg><use href="#i-down"></use></svg> Export accepted CSV</a>
+        </div></div>
         <section class="panel">
           <div class="toolbar">
             <label class="search"><svg><use href="#i-search"></use></svg><input id="ledger-search" type="search" aria-label="Search evidence" placeholder="Search evidence, IDs, or labels"></label>

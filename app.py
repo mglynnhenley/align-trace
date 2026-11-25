@@ -16,6 +16,7 @@ from werkzeug.exceptions import HTTPException
 import evals
 import extract
 import ideator
+import incident_discovery
 import research
 import routing
 import store
@@ -24,6 +25,7 @@ import workbook
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 160 * 1024
+INCIDENT_FACT_FIELDS = ("setting", "task", "expected_behavior", "observed_behavior", "outcome", "unknowns")
 
 
 def db():
@@ -67,6 +69,11 @@ def http_error(error):
     return error
 
 
+@app.errorhandler(store.WorkbookNotImported)
+def workbook_setup_required(error):
+    return jsonify(error=str(error), code="workbook_not_imported"), 503
+
+
 def payload():
     data = request.get_json()
     if not isinstance(data, dict):
@@ -105,6 +112,12 @@ def get_incident(incident_id):
     if row is None:
         abort(404, description="Incident not found.")
     record = store.incident(row)
+    record["public_sources"] = [dict(source) for source in db().execute(
+        """SELECT publisher, url, title, excerpt, published_at, case_specific FROM incident_sources
+           WHERE incident_id=? ORDER BY case_specific DESC, rowid""", (incident_id,),
+    )]
+    facts = db().execute("SELECT data FROM incident_review_facts WHERE incident_id=?", (incident_id,)).fetchone()
+    record["facts"] = json.loads(facts["data"]) if facts else {}
     report = vals_incidents.for_submission(row["source_url"], row["request_id"])
     if report:
         record["vals_incident"] = report
@@ -123,7 +136,8 @@ def workspace():
         catalog, version, synced = store.current(db())
         rows = db().execute(
             """SELECT id, title, type_ids, circumstance_ids, status, created_at, catalog_version,
-                      request_id, source_url,
+                      request_id, source_url, (SELECT publisher FROM incident_sources
+                          WHERE incident_id=incidents.id ORDER BY rowid LIMIT 1) AS source_label,
                       substr(evidence, 1, 240) AS excerpt
                FROM incidents ORDER BY created_at DESC, rowid DESC"""
         ).fetchall()
@@ -221,6 +235,7 @@ def sync():
     except Exception:
         app.logger.exception("Could not refresh the workbook")
         abort(502, description="The workbook export could not be refreshed. The last successful import is still available.")
+    store.init()
     with db():
         version = store.install(db(), catalog)
     return jsonify(version=version)
@@ -321,21 +336,85 @@ def import_vals():
     if (not isinstance(slugs, list) or not 1 <= len(slugs) <= len(reports)
             or any(not isinstance(slug, str) or slug not in reports for slug in slugs)):
         abort(400, description="Select incidents from the Vals collection.")
-    ids, created = [], 0
     with db():
         db().execute("BEGIN IMMEDIATE")
         catalog, version, _ = store.current(db())
-        for slug in dict.fromkeys(slugs):
-            report = reports[slug]
-            context = (f"Task: {report['task']}\n\nOutcome: {report['outcome']}\n\n"
-                       f"Setting: {report['setting']}\nVerification: {report['verification']}")
-            incident_id, is_new = create_incident(
-                vals_incidents.request_id(report), report["title"], report["observed"], report["url"],
-                context, catalog, version, (), suggestions=vals_incidents.suggestions(report, catalog),
-            )
-            ids.append(incident_id)
-            created += is_new
+        ids, created = queue_vals((reports[slug] for slug in dict.fromkeys(slugs)), catalog, version)
     return jsonify(ids=ids, created=created)
+
+
+def queue_vals(reports, catalog, version):
+    ids, created = [], 0
+    for report in reports:
+        context = (f"Task: {report['task']}\n\nOutcome: {report['outcome']}\n\n"
+                   f"Setting: {report['setting']}\nVerification: {report['verification']}")
+        incident_id, is_new = create_incident(
+            vals_incidents.request_id(report), report["title"], report["observed"], report["url"],
+            context, catalog, version, (), suggestions=vals_incidents.suggestions(report, catalog),
+        )
+        ids.append(incident_id)
+        created += is_new
+    return ids, created
+
+
+def discover_incidents():
+    # Check setup before fetching and do not hold a write lock over the network.
+    store.current(db())
+    feed_status = "checked"
+    try:
+        cases = incident_discovery.fetch()
+    except (ValueError, OSError, UpstreamError):
+        cases, feed_status = {}, "unavailable"
+    stats = {"vals_found": len(vals_incidents.REPORTS), "feed_cases": len(cases), "feed_status": feed_status,
+             "vals_created": 0, "feed_created": 0, "coverage_added": 0}
+    with db():
+        db().execute("BEGIN IMMEDIATE")
+        catalog, version, _ = store.current(db())
+        _, stats["vals_created"] = queue_vals(vals_incidents.REPORTS.values(), catalog, version)
+        matches_by_case = {}
+        if cases:
+            rows = db().execute(
+                """SELECT incidents.id, source_url, EXISTS(SELECT 1 FROM incident_sources
+                       WHERE incident_id=incidents.id AND publisher=?) AS discovered
+                   FROM incidents WHERE source_url GLOB ? ORDER BY discovered DESC, incidents.rowid""",
+                (incident_discovery.PUBLISHER, f"https://{incident_discovery.PUBLISHER}/cases/*"),
+            )
+            for row in rows:
+                case = incident_discovery.case_url(row["source_url"])
+                if case in cases:
+                    matches_by_case.setdefault(case, []).append(row)
+        for url, sources in cases.items():
+            matches = matches_by_case.get(url, [])
+            if matches and (matches[0]["discovered"] or len(matches) == 1):
+                incident_id = matches[0]["id"]
+            else:
+                primary = next((source for source in sources if source["case_specific"]), None)
+                if primary is None:
+                    continue
+                incident_id, created = create_incident(
+                    str(uuid5(NAMESPACE_URL, "aligntrace:discovery:" + url)), primary["title"],
+                    primary["excerpt"], url, "Discovered in the misaligned.fyi public feed.",
+                    catalog, version, (primary["title"], primary["excerpt"]),
+                )
+                stats["feed_created"] += created
+            stats["coverage_added"] += db().executemany(
+                """INSERT INTO incident_sources (incident_id, publisher, source_key, url, title, excerpt,
+                                                  published_at, case_specific) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(incident_id, publisher, source_key) DO UPDATE SET
+                       url=excluded.url, title=excluded.title, excerpt=excluded.excerpt,
+                       published_at=excluded.published_at, case_specific=excluded.case_specific
+                   WHERE incident_sources.case_specific<>excluded.case_specific""",
+                [(incident_id, incident_discovery.PUBLISHER, source["key"], source["url"],
+                  source["title"], source["excerpt"], source["published_at"], source["case_specific"])
+                 for source in sources],
+            ).rowcount
+    return stats
+
+
+@app.post("/api/incidents/discover")
+def discover():
+    payload()
+    return jsonify(discover_incidents())
 
 
 @app.get("/api/incidents/<incident_id>")
@@ -354,6 +433,11 @@ def review(incident_id):
     types = id_list(data, "type_ids", 100)
     circumstances = id_list(data, "circumstance_ids", 100)
     note = text_field(data, "review_note", 4_000)
+    facts = data.get("facts")
+    if "facts" in data:
+        if not isinstance(facts, dict) or set(facts) - set(INCIDENT_FACT_FIELDS):
+            abort(400, description="Incident facts must use the structured review fields.")
+        facts = {key: text_field(facts, key, 1_600) for key in facts}
     if status == "accepted" and not types:
         abort(400, description="Select at least one misalignment type for an accepted incident.")
     if status == "excluded" and not note:
@@ -372,6 +456,12 @@ def review(incident_id):
                revision=revision+1 WHERE id=?""",
             (status, json.dumps(types), json.dumps(circumstances), note, workbook.now(), incident_id),
         )
+        if facts is not None:
+            db().execute(
+                """INSERT INTO incident_review_facts VALUES (?, ?)
+                   ON CONFLICT(incident_id) DO UPDATE SET data=excluded.data""",
+                (incident_id, json.dumps({**record["facts"], **facts})),
+            )
     return jsonify(id=incident_id, status=status)
 
 
@@ -544,7 +634,7 @@ def task_mining_seed(data, catalog, version, type_id):
     evidence_id = text_field(data, "evidence_id", 32)
     condition_id = text_field(data, "condition_id", 32)
     types, circumstances = [], []
-    report = None
+    incident = None
     if evidence_id:
         published = next((row for row in catalog["evidence"] if row["Evidence ID"] == evidence_id), None)
         if published:
@@ -571,8 +661,8 @@ def task_mining_seed(data, catalog, version, type_id):
         abort(400, description="Choose labels from the evidence’s taxonomy revision or clear the evidence selection.")
     label = " · ".join([type_names[key] for key in types] + [circumstance_names[key] for key in circumstances])
     seed = {"type_ids": types, "circumstance_ids": circumstances, "evidence_id": evidence_id}
-    if report:
-        seed["public_incident"] = public_incident_ref(report, incident["status"], "V:incident")
+    if incident and (reference := public_incident_ref(incident, "incident")):
+        seed["public_incident"] = reference
     if condition_id:
         if evidence_id:
             abort(400, description="Choose a shared condition or an individual incident as the starting point.")
@@ -580,10 +670,19 @@ def task_mining_seed(data, catalog, version, type_id):
     return catalog, version, seed, label
 
 
-def public_incident_ref(report, status, reference_id):
-    return {"id": reference_id, "title": report["title"], "url": report["url"],
-            "section": "Published incident · " + report["setting"],
-            "excerpt": report["pattern"], "review_status": status}
+def public_incident_ref(incident, suffix):
+    status = incident["status"]
+    if report := incident.get("vals_incident"):
+        return {"id": "V:" + suffix, "title": report["title"], "url": report["url"],
+                "section": "Published incident · " + report["setting"],
+                "excerpt": report["pattern"], "review_status": status}
+    if status == "accepted" and (
+        source := next((source for source in incident["public_sources"] if source["case_specific"]), None)
+    ):
+        return {"id": "I:" + suffix, "title": source["title"], "url": incident["source_url"],
+                "section": "Published incident · " + source["publisher"],
+                "excerpt": source["excerpt"], "review_status": status}
+    return None
 
 
 def condition_seed(condition_id):
@@ -595,8 +694,7 @@ def condition_seed(condition_id):
     current = [incident for incident in incidents if can_mine_incident(incident)]
     if not current:
         abort(400, description="Link an eligible incident before mining this condition.")
-    public = [public_incident_ref(incident["vals_incident"], incident["status"], "V:" + incident["id"])
-              for incident in current if "vals_incident" in incident]
+    public = [reference for incident in current if (reference := public_incident_ref(incident, incident["id"]))]
     return {
         "condition": {**{key: condition[key] for key in ("id", "title", "statement", "revision")},
                       "incident_ids": [incident["id"] for incident in current]},
@@ -762,8 +860,16 @@ def cli_ideate():
 if __name__ == "__main__":
     if sys.argv[1:] == ["ideate"]:
         raise SystemExit(cli_ideate())
+    if sys.argv[1:] == ["discover-incidents"]:
+        try:
+            with app.app_context():
+                stats = discover_incidents()
+                print(json.dumps(stats))
+        except (HTTPException, store.WorkbookNotImported) as error:
+            raise SystemExit(error.description if isinstance(error, HTTPException) else str(error)) from None
+        raise SystemExit(int(stats["feed_status"] == "unavailable"))
     if sys.argv[1:] != ["import-workbook"]:
-        raise SystemExit("Usage: python app.py {import-workbook|ideate}")
+        raise SystemExit("Usage: python app.py {import-workbook|ideate|discover-incidents}")
     store.init()
     catalog = workbook.fetch()
     with closing(store.connect()) as connection, connection:
