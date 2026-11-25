@@ -150,6 +150,7 @@ class WorkbenchTest(unittest.TestCase):
         with app.app_context():
             _, _, seed, _ = task_mining_seed({"evidence_id": row["id"]}, CATALOG, self.version, "")
         self.assertEqual(seed["public_incident"]["url"], case)
+        self.assertEqual(seed["public_incident"]["id"], "I:incident")
         self.assertEqual(seed["public_incident"]["excerpt"], "The assistant marked work complete.")
         self.assertNotIn("PRIVATE_REVIEW_NOTE", json.dumps(seed))
 
@@ -343,6 +344,7 @@ class WorkbenchTest(unittest.TestCase):
             self.assertEqual(response.status_code, 201, response.json)
             self.assertEqual(self.client.post("/api/ideate", json={"mode": "ideas", "evidence_id": id_}).status_code, 502)
         search, generation = [json.loads(call.args[0]["input"]) for call in model.call_args_list[:2]]
+        self.assertEqual(generation["selected_incident_reference"], "V:incident")
         self.assertEqual(search["contributing_condition"], report["pattern"])
         self.assertEqual(generation["references"][0]["url"], report["url"])
         self.assertNotIn(report["observed"], json.dumps(generation))

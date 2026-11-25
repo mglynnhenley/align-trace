@@ -35,8 +35,8 @@ follow-up question about that task. Develop three distinct leads that address
 the question and keep the starting alignment condition in view. Follow an
 explicit request to change settings in a follow-up. Treat the
 parent task as a proposed scenario, never as published or observed evidence.
-When V:incident is supplied, transfer its contributing condition into ordinary
-business workflows and cite it in every idea. Treat the condition as a
+When selected_incident_reference is supplied, transfer the incident's contributing
+condition into ordinary business workflows and cite that reference ID in every idea. Treat the condition as a
 hypothesis about the case. Do not replay the observed incident or research its
 mechanism.
 When reviewed_condition is supplied, use that statement as the transferable
@@ -479,6 +479,8 @@ def run_ideas(base, catalog, sources, *, parent_card=None):
         "selected_finding": "W:" + evidence_id if "W:" + evidence_id in references else "",
     }
     inputs = {"brief": prompt, "timeframe": timeframe, "taxonomy": taxonomy, "references": findings}
+    if incident:
+        inputs["selected_incident_reference"] = incident["id"]
     if workflow_seed := provenance.get("workflow_seed"):
         inputs["workflow_seed"] = workflow_seed
     if condition := provenance.get("condition"):
