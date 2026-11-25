@@ -53,24 +53,22 @@ def parse_feed(data):
             case for rel, url in links
             if rel in {"alternate", "related"} and (case := case_url(url.geturl()))
         )
-        shared = len(linked_cases) > 1
+        direct_case = case_url(alternate.geturl()) if alternate else None
+        # A direct case account remains specific to its own case even if it links to others.
+        primary_case = direct_case or (next(iter(linked_cases)) if len(linked_cases) == 1 else None)
         for case in linked_cases:
             coverage = cases.setdefault(case, {})
-            coverage.setdefault(source_id, (shared, {
+            coverage.setdefault(source_id, {
                 "key": source_id, "title": title, "excerpt": excerpt,
                 "url": alternate.geturl() if alternate else case,
                 "published_at": (entry.findtext("a:published", "", NS) or
                                  entry.findtext("a:updated", "", NS)).strip()[:50],
-            }))
-    # Keep shared updates as coverage, but use case-specific accounts as evidence.
-    result = {}
-    for url, coverage in cases.items():
-        ordered = sorted(coverage.values(), key=lambda item: item[0])
-        if not ordered[0][0]:
-            result[url] = [source for _, source in ordered[:MAX_COVERAGE_PER_CASE]]
-        if len(result) == MAX_CASES:
-            break
-    return result
+                "case_specific": case == primary_case,
+            })
+    return {
+        url: sorted(coverage.values(), key=lambda source: source["case_specific"], reverse=True)[:MAX_COVERAGE_PER_CASE]
+        for url, coverage in list(cases.items())[:MAX_CASES]
+    }
 
 
 def fetch():

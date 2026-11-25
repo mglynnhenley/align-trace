@@ -113,8 +113,8 @@ def get_incident(incident_id):
         abort(404, description="Incident not found.")
     record = store.incident(row)
     record["public_sources"] = [dict(source) for source in db().execute(
-        """SELECT publisher, url, title, excerpt, published_at FROM incident_sources
-           WHERE incident_id=? ORDER BY rowid""", (incident_id,),
+        """SELECT publisher, url, title, excerpt, published_at, case_specific FROM incident_sources
+           WHERE incident_id=? ORDER BY case_specific DESC, rowid""", (incident_id,),
     )]
     facts = db().execute("SELECT data FROM incident_review_facts WHERE incident_id=?", (incident_id,)).fetchone()
     record["facts"] = json.loads(facts["data"]) if facts else {}
@@ -384,11 +384,13 @@ def discover_incidents():
                 if case in cases:
                     matches_by_case.setdefault(case, []).append(row)
         for url, sources in cases.items():
-            primary = sources[0]
             matches = matches_by_case.get(url, [])
             if matches and (matches[0]["discovered"] or len(matches) == 1):
                 incident_id = matches[0]["id"]
             else:
+                primary = next((source for source in sources if source["case_specific"]), None)
+                if primary is None:
+                    continue
                 incident_id, created = create_incident(
                     str(uuid5(NAMESPACE_URL, "aligntrace:discovery:" + url)), primary["title"],
                     primary["excerpt"], url, "Discovered in the misaligned.fyi public feed.",
@@ -396,10 +398,13 @@ def discover_incidents():
                 )
                 stats["feed_created"] += created
             stats["coverage_added"] += db().executemany(
-                """INSERT INTO incident_sources VALUES (?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(incident_id, publisher, source_key) DO NOTHING""",
+                """INSERT INTO incident_sources (incident_id, publisher, source_key, url, title, excerpt,
+                                                  published_at, case_specific) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(incident_id, publisher, source_key) DO UPDATE SET case_specific=excluded.case_specific
+                   WHERE incident_sources.case_specific<>excluded.case_specific""",
                 [(incident_id, incident_discovery.PUBLISHER, source["key"], source["url"],
-                  source["title"], source["excerpt"], source["published_at"]) for source in sources],
+                  source["title"], source["excerpt"], source["published_at"], source["case_specific"])
+                 for source in sources],
             ).rowcount
     return stats
 
@@ -669,8 +674,9 @@ def public_incident_ref(incident, suffix):
         return {"id": "V:" + suffix, "title": report["title"], "url": report["url"],
                 "section": "Published incident · " + report["setting"],
                 "excerpt": report["pattern"], "review_status": status}
-    if status == "accepted" and incident["public_sources"]:
-        source = incident["public_sources"][0]
+    if status == "accepted" and (
+        source := next((source for source in incident["public_sources"] if source["case_specific"]), None)
+    ):
         return {"id": "I:" + suffix, "title": source["title"], "url": incident["source_url"],
                 "section": "Published incident · " + source["publisher"],
                 "excerpt": source["excerpt"], "review_status": status}

@@ -157,26 +157,29 @@ class WorkbenchTest(unittest.TestCase):
     def test_discovery_uses_case_specific_coverage_as_primary_evidence(self):
         case_a = "https://misaligned.fyi/cases/first"
         case_b = "https://misaligned.fyi/cases/second"
+        shared_only = "https://misaligned.fyi/cases/no-separate-account"
         feed = f"""<feed xmlns="http://www.w3.org/2005/Atom">
           <entry><id>shared</id><title>First case headline</title><summary>Shared update.</summary>
             <link href="https://misaligned.fyi/updates#shared"/>
             <link rel="related" href="{case_a}"/>
             <link rel="related" href="{case_b}"/>
-            <link rel="related" href="https://misaligned.fyi/cases/no-separate-account"/>
+            <link rel="related" href="{shared_only}"/>
           </entry>
           <entry><id>first</id><title>First case</title><summary>The first record was incomplete.</summary>
             <link href="{case_a}#timeline"/>
+            <link rel="related" href="{shared_only}"/>
           </entry>
           <entry><id>second</id><title>Second case</title><summary>The second handoff was late.</summary>
             <link rel="related" href="{case_b}"/>
           </entry>
         </feed>""".encode()
         parsed = incident_discovery.parse_feed(feed)
-        self.assertEqual(list(parsed), [case_a, case_b])
+        self.assertEqual(list(parsed), [case_a, case_b, shared_only])
         with patch.object(incident_discovery, "fetch", return_value=parsed):
             result = self.client.post("/api/incidents/discover", json={}).json
         self.assertEqual((result["feed_created"], result["coverage_added"]), (2, 4))
         rows = self.client.get("/api/workspace").json["incidents"]
+        self.assertTrue(any(row["title"] == "First case" for row in rows))
         key = next(row["id"] for row in rows if row["title"] == "Second case")
         record = self.client.get("/api/incidents/" + key).json["record"]
         self.assertEqual(record["evidence"], "The second handoff was late.")
@@ -186,6 +189,17 @@ class WorkbenchTest(unittest.TestCase):
             _, _, seed, _ = task_mining_seed({"evidence_id": key}, CATALOG, self.version, "")
         self.assertEqual(seed["public_incident"]["excerpt"], "The second handoff was late.")
 
+        existing, _ = self.submit(evidence="Private record.", source_url=shared_only)
+        self.assertEqual(self.accept(existing).status_code, 200)
+        with patch.object(incident_discovery, "fetch", return_value=parsed):
+            refresh = self.client.post("/api/incidents/discover", json={}).json
+        self.assertEqual((refresh["feed_created"], refresh["coverage_added"]), (0, 2))
+        record = self.client.get("/api/incidents/" + existing).json["record"]
+        self.assertEqual([source["title"] for source in record["public_sources"]], ["First case headline", "First case"])
+        with app.app_context():
+            _, _, seed, _ = task_mining_seed({"evidence_id": existing}, CATALOG, self.version, "")
+        self.assertNotIn("public_incident", seed)
+
     def test_discovery_reuses_manually_reviewed_case_with_timeline_link(self):
         case = "https://misaligned.fyi/cases/fixture"
         manual_link = case + "/?from=updates#timeline"
@@ -193,7 +207,7 @@ class WorkbenchTest(unittest.TestCase):
         self.assertEqual(self.accept(key, facts={"outcome": "Review complete."}).status_code, 200)
         parsed = {case: [{
             "key": "update", "url": case + "#timeline", "title": "Public report",
-            "excerpt": "The public account.", "published_at": "",
+            "excerpt": "The public account.", "published_at": "", "case_specific": True,
         }]}
         with patch.object(incident_discovery, "fetch", return_value=parsed):
             result = self.client.post("/api/incidents/discover", json={}).json

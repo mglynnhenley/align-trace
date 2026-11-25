@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS incident_sources (
     incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
     publisher TEXT NOT NULL, source_key TEXT NOT NULL,
     url TEXT NOT NULL, title TEXT NOT NULL, excerpt TEXT NOT NULL, published_at TEXT NOT NULL,
+    case_specific INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (incident_id, publisher, source_key)
 );
 CREATE TABLE IF NOT EXISTS incident_review_facts (
@@ -76,6 +77,9 @@ def init():
     with closing(connect()) as db, db:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
+        db.execute("BEGIN IMMEDIATE")
+        if not any(row["name"] == "case_specific" for row in db.execute("PRAGMA table_info(incident_sources)")):
+            db.execute("ALTER TABLE incident_sources ADD COLUMN case_specific INTEGER NOT NULL DEFAULT 0")
 
 
 def install(db, catalog):
