@@ -608,6 +608,7 @@ def develop_task(draft_id):
         "eval_brief": {key: brief[key] for key in ("handoff", "systems", "roles", "dynamics")},
         "citations": [source for source in draft.get("citations", []) if source["id"] in card["citations"]],
         "provenance": {**provenance, "parent_card": {"draft_id": draft_id, "card_index": index}},
+        "generation_meta": brief["generation_meta"],
     }
     with db():
         db().execute("BEGIN IMMEDIATE")
@@ -788,9 +789,11 @@ def generate_research(generate, *args, **options):
     if not research.available():
         abort(503, description="AI research needs a configured model provider.")
     try:
-        return generate(*args, **options)
+        with research.trace() as trace:
+            result = generate(*args, **options)
     except research.ResearchError as error:
         abort(502, description=str(error))
+    return {**result, "generation_meta": trace.meta()}
 
 
 def persist_ideation_draft(draft, version):

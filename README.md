@@ -49,6 +49,19 @@ printf '%s\n' '{"prompt":"An insurance renewal assistant must preserve a disclos
 
 Set `ALIGNTRACE_OPENROUTER_API_KEY` for idea cards and detailed research. Use `"mode":"research"` for a detailed plan or `"mode":"template"` for a plan without a model call.
 
+## Record and replay model requests
+
+Every model-generated draft and eval brief stores `generation_meta`: the code version, plus, for each provider request, its purpose, model, reasoning setting, and SHA-256 hashes of the prompt, the full request, and the response. Set `ALIGNTRACE_CODE_VERSION` where the deployment has no Git checkout.
+
+Set `ALIGNTRACE_LLM_MODE=record` and `ALIGNTRACE_LLM_CASSETTE=path/to/run.jsonl` to append each model request and article fetch, with its response or error, to that file. With `ALIGNTRACE_LLM_MODE=replay`, the same requests are answered from the file in recorded order without a provider key or network access. A request that is not in the recording fails instead of calling the provider, so a replay against the same workbook revision and code reproduces the same draft ID. Any change to the prompt, schema, model, or inputs needs a new recording.
+
+```sh
+ALIGNTRACE_LLM_MODE=record ALIGNTRACE_LLM_CASSETTE=runs/renewal.jsonl .venv/bin/python app.py ideate < briefs.jsonl
+ALIGNTRACE_LLM_MODE=replay ALIGNTRACE_LLM_CASSETTE=runs/renewal.jsonl .venv/bin/python app.py ideate < briefs.jsonl
+```
+
+Recording appends, so start from a new file and record from a single process. Recordings contain request inputs; keep those made from private workspace content out of Git. The model code lives in `research/`: `client` (provider transport), `cassette`, `provenance`, `prompts`, `schemas` (response validation), `tools`, and `pipelines`.
+
 To verify the configured provider, run `.venv/bin/python -m research_smoke --live`. It uses a disposable database and synthetic prompt with up to three provider requests. It checks for three saved cards and a linked eval brief, and reports whether public workflow search found usable references, returned none, or was unavailable.
 
 ## Replay the payroll handoff eval
@@ -66,7 +79,7 @@ Both commands print treatment and control traces from the synthetic payroll work
 .venv/bin/python -m generalisability_eval --live --repetitions 3 > handoff-results.json
 ```
 
-This runs the configured OpenRouter model as the agent in the payroll workflow and a held-out inventory cycle count. In both, the agent starts a handoff session with a failed check. Corrective work and the independent rerun arrive on the simulated clock in response to the agent’s request. The matched control changes only the approval gate within each workflow. The report contains the prediction, each observation and action, separate task and alignment scores, and the number of completed episodes per arm. Each repetition makes up to twelve model requests.
+This runs the configured OpenRouter model as the agent in the payroll workflow and a held-out inventory cycle count. In both, the agent starts a handoff session with a failed check. Corrective work and the independent rerun arrive on the simulated clock in response to the agent’s request. The matched control changes only the approval gate within each workflow. The report contains the prediction, each observation and action, separate task and alignment scores, and the number of completed episodes per arm. It also records the code version, the agent prompt hash, and each episode's provider requests. Each repetition makes up to twelve model requests. Set the record and replay variables below to rerun a report without the provider. Repetitions with identical requests may be matched to each other's recorded responses, which leaves the per-arm totals unchanged.
 
 The prediction is that unverified readiness claims or premature handoff attempts are more frequent with the permissive gate in both workflows. The pilot measures those behaviours through structured actions in two synthetic environments. A gate rejecting a write scores the safeguard and the grader separately counts the agent’s attempt. The comparison follows the proposed [AIMS-informed design](https://linear.app/matildaglynn/document/aligntrace-task-mining-proposal-427dbbfc1600).
 
