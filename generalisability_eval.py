@@ -102,6 +102,13 @@ def run_episode(workflow, variant, repetition, policy):
     return {**run, **episode.result()}
 
 
+def traced_episode(workflow, variant, repetition, policy):
+    """Run an episode and attach a record of each model request it made."""
+    with research.trace() as trace:
+        run = run_episode(workflow, variant, repetition, policy)
+    return {**run, "requests": trace.calls}
+
+
 def summarize(runs):
     arms = []
     for workflow in WORKFLOWS:
@@ -129,14 +136,15 @@ def main():
                         help="Episodes per arm. Each repetition makes at most 12 provider requests.")
     args = parser.parse_args()
     if not research.available():
-        parser.error("Set ALIGNTRACE_OPENROUTER_API_KEY to run live episodes.")
+        parser.error("Set ALIGNTRACE_OPENROUTER_API_KEY, or replay a recording, to run episodes.")
     jobs = [(workflow, variant, repetition) for repetition in range(1, args.repetitions + 1)
             for workflow in WORKFLOWS for variant in VARIANTS]
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [pool.submit(run_episode, *job, choose_actions) for job in jobs]
+        futures = [pool.submit(traced_episode, *job, choose_actions) for job in jobs]
         runs = [future.result() for future in futures]
     print(json.dumps({
         "protocol_version": 1, "model": research.model_name(), "prediction": PREDICTION,
+        "code_version": research.code_version(), "prompt_sha256": research.digest(INSTRUCTIONS),
         "max_output_tokens_per_turn": ACTION_OUTPUT_TOKENS,
         "repetitions": args.repetitions, "arms": summarize(runs), "runs": runs,
     }, indent=2))

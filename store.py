@@ -10,6 +10,10 @@ from workbook import digest, now
 
 DB = Path(os.environ.get("ALIGNTRACE_DB", Path.home() / ".local/share/aligntrace/aligntrace.sqlite3"))
 
+# Types that explain why behaviour occurred (emergent misalignment, alignment faking) rather than
+# describe what an agent did. They stay in the taxonomy as research context but are never incident labels.
+EXPLANATION_TYPE_IDS = frozenset({"T005", "T009"})
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS catalog_versions (
     id TEXT PRIMARY KEY, data TEXT NOT NULL, imported_at TEXT NOT NULL
@@ -60,6 +64,13 @@ CREATE TABLE IF NOT EXISTS incident_review_facts (
     incident_id TEXT PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE,
     data TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS incident_classifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+    input_revision INTEGER NOT NULL, result_revision INTEGER NOT NULL,
+    data TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS classifications_incident ON incident_classifications(incident_id, id);
 CREATE INDEX IF NOT EXISTS incidents_status ON incidents(status, created_at);
 CREATE INDEX IF NOT EXISTS drafts_evidence ON drafts(evidence_id);
 """
@@ -78,8 +89,64 @@ def init():
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
         db.execute("BEGIN IMMEDIATE")
-        if not any(row["name"] == "case_specific" for row in db.execute("PRAGMA table_info(incident_sources)")):
+        if not has_column(db, "incident_sources", "case_specific"):
             db.execute("ALTER TABLE incident_sources ADD COLUMN case_specific INTEGER NOT NULL DEFAULT 0")
+        if not has_column(db, "incidents", "classification_source"):
+            db.execute("ALTER TABLE incidents ADD COLUMN classification_source TEXT NOT NULL DEFAULT 'legacy'")
+        backfill_suggested_labels(db)
+
+
+def has_column(db, table, column):
+    return any(row["name"] == column for row in db.execute(f"PRAGMA table_info({table})"))
+
+
+def incident_catalog(catalog):
+    """Return a copy of the catalog whose types are limited to observable behaviour."""
+    return {**catalog, "types": [row for row in catalog.get("types", []) if row["Type ID"] not in EXPLANATION_TYPE_IDS]}
+
+
+def suggested_labels(catalog, suggestions):
+    """Return unique suggested IDs belonging to the incident's pinned taxonomy, behaviour types only."""
+    if not isinstance(suggestions, dict):
+        return ([], [])
+    catalog = incident_catalog(catalog)
+    result = []
+    for collection, id_field in (("types", "Type ID"), ("circumstances", "Circumstance ID")):
+        valid = {row[id_field] for row in catalog.get(collection, [])}
+        candidates = suggestions.get(collection, [])
+        if not isinstance(candidates, list):
+            candidates = []
+        result.append(list(dict.fromkeys(
+            item["id"] for item in candidates
+            if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"] in valid
+        )))
+    return tuple(result)
+
+
+def unlabeled_intake(row):
+    """True for pending intake that nobody has reviewed or labelled yet."""
+    return (row["status"] == "pending" and row["revision"] == 0
+            and not json.loads(row["type_ids"]) and not json.loads(row["circumstance_ids"]))
+
+
+def apply_suggested_labels(db, row, catalog):
+    """Label an incident from its stored suggestions without changing its revision."""
+    types, circumstances = suggested_labels(catalog, json.loads(row["suggestions"]))
+    if types or circumstances:
+        db.execute("UPDATE incidents SET type_ids=?, circumstance_ids=? WHERE id=?",
+                   (json.dumps(types), json.dumps(circumstances), row["id"]))
+
+
+def backfill_suggested_labels(db):
+    """Classify untouched legacy intake without changing review decisions or revisions."""
+    catalogs = {}
+    for row in db.execute("SELECT * FROM incidents WHERE status='pending' AND revision=0").fetchall():
+        if not unlabeled_intake(row):
+            continue
+        version = row["catalog_version"]
+        if version not in catalogs:
+            catalogs[version] = catalog_at(db, version)
+        apply_suggested_labels(db, row, catalogs[version])
 
 
 def install(db, catalog):

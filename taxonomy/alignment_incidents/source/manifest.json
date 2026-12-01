@@ -1,0 +1,11 @@
+{
+  "provider": "misaligned.fyi",
+  "url": "https://misaligned.fyi/data/catalog.json",
+  "retrieved_at": "2026-11-30T19:45:47.312889+00:00",
+  "sha256": "f231b13cff40f38da05dd144efb25c19c64fb0017b0710e4d5faac61a110fa23",
+  "schema_version": 2,
+  "record_count": 94,
+  "attribution": "misaligned.fyi. Original catalog and registry retained unchanged; operational definitions and review are AlignTrace adaptations.",
+  "reuse_statement": "https://misaligned.fyi/data states the whole record is free to download and reuse. Underlying linked sources retain their own terms.",
+  "upstream_editorial_status": "All 94 records are marked research, not editor-reviewed."
+}

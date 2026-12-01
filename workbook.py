@@ -13,16 +13,21 @@ WORKBOOK = "https://docs.google.com/spreadsheets/d/11N_Sw1VJzn07w3bPbe8Um3QLCq7t
 EXPORT = WORKBOOK + "/export?format=xlsx"
 NS = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+TYPE_COLUMNS = ("types", "Type ID", "Name")
+CIRCUMSTANCE_COLUMNS = ("circumstances", "Circumstance ID", "Label")
+# (collection, ID column, display-name column) for each collection that suggestions are drawn from.
+LABEL_COLUMNS = (TYPE_COLUMNS, CIRCUMSTANCE_COLUMNS)
 SHEETS = {
-    "Misalignment types": ("types", "Type ID", "Name"),
-    "Circumstances": ("circumstances", "Circumstance ID", "Label"),
+    "Misalignment types": TYPE_COLUMNS,
+    "Circumstances": CIRCUMSTANCE_COLUMNS,
     "Type–circumstance mappings": ("mappings", "Mapping ID", "Type ID"),
     "Evidence ledger": ("evidence", "Evidence ID", "Observed behavior"),
     "Sources": ("sources", "Source ID", "Title"),
     "Terminology crosswalk": ("terms", "Term", "Preferred type or circumstance ID"),
     "Gaps and disagreements": ("gaps", "Issue ID", "Issue description"),
 }
-PREFIXES = dict(types="T", circumstances="C", mappings="M", evidence="E", sources="S", gaps="G")
+ID_PATTERNS = dict(types=r"T\d+", circumstances=r"C\d+", mappings=r"M\d+", evidence=r"E\d+", sources=r"S\d+",
+                   gaps=r"[A-Z]+\d+")
 
 
 def now():
@@ -31,6 +36,10 @@ def now():
 
 def split_ids(value):
     return [item.strip() for item in value.split(";") if item.strip()]
+
+
+def text_of(node):
+    return "".join(t.text or "" for t in node.findall(".//s:t", NS))
 
 
 def fetch():
@@ -52,7 +61,7 @@ def sheet_rows(sheet, shared):
             if cell.get("t") == "s" and value:
                 value = shared[int(value)]
             if cell.get("t") == "inlineStr":
-                value = "".join(t.text or "" for t in cell.findall(".//s:t", NS))
+                value = text_of(cell)
             cells[key.group()] = value.strip()
         if any(cells.values()):
             yield cells
@@ -69,8 +78,7 @@ def parse(data):
             for rel in ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
         }
         shared = (
-            ["".join(t.text or "" for t in item.findall(".//s:t", NS))
-             for item in ET.fromstring(archive.read("xl/sharedStrings.xml"))]
+            [text_of(item) for item in ET.fromstring(archive.read("xl/sharedStrings.xml"))]
             if "xl/sharedStrings.xml" in archive.namelist() else []
         )
         for sheet in workbook.find("s:sheets", NS):
@@ -90,9 +98,8 @@ def parse(data):
                 record = {label: row.get(col, "") for col, label in header.items()}
                 if not record[key] or not record[required]:
                     raise ValueError(f"A row in {name} is missing {key} or {required}.")
-                if collection in PREFIXES:
-                    pattern = r"[A-Z]+\d+" if collection == "gaps" else PREFIXES[collection] + r"\d+"
-                    if record[key] in ids or not re.fullmatch(pattern, record[key]):
+                if collection in ID_PATTERNS:
+                    if record[key] in ids or not re.fullmatch(ID_PATTERNS[collection], record[key]):
                         raise ValueError(f"{name} has an invalid or duplicate ID: {record[key]}.")
                     ids.add(record[key])
                 records.append(record)

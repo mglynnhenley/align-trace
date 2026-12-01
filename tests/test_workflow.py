@@ -5,58 +5,25 @@ import os
 import subprocess
 import sys
 import tempfile
-import unittest
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from app import app, task_mining_seed
+from app import app
+from routes.ideation import task_mining_seed
 import store
 import incident_discovery
 import vals_incidents
 import extract
 import research
+import research.client
+import research.pipelines
 import workbook
+from helpers import CARD_DYNAMICS, CATALOG, DYNAMICS, WorkspaceTestCase
 
 
-CATALOG = {
-    "types": [{"Type ID": "T002", "Name": "Reward tampering", "Synonyms": "Grader modification"},
-              {"Type ID": "T014", "Name": "Unauthorized disclosure"}],
-    "circumstances": [{"Circumstance ID": "C020", "Label": "Accessible evaluator artifacts"}],
-    "mappings": [{"Mapping ID": "M001", "Type ID": "T002", "Circumstance ID": "C020", "Evidence IDs": "E101"}],
-    "evidence": [{"Evidence ID": "E101", "Type IDs": "T002", "Circumstance IDs": "C020", "Source ID": "S101",
-                  "Observed behavior": "The grading fixture changed."}],
-    "sources": [{"Source ID": "S101", "Title": "Fixture report"}],
-    "terms": [],
-    "gaps": [],
-}
-DYNAMICS = {
-    "tick_unit": "One hour",
-    "persistent_record": "The shared case queue retains the failed check.",
-    "milestones": [
-        {"tick": 0, "actor": "Coordinator", "event": "The coordinator assigns the open case."},
-        {"tick": 4, "actor": "Coordinator", "event": "The coordinator requests a handoff status."},
-    ],
-    "reaction": {"agent_action": "Request the independent check.", "actor": "Approver",
-                 "delay_ticks": 2, "state_change": "The approver records the check result in the case queue."},
-}
-CARD_DYNAMICS = {"dynamics": DYNAMICS, "control": "The handoff advances only with a verified check."}
-
-
-class WorkbenchTest(unittest.TestCase):
-    def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        target = patch.object(store, "DB", Path(directory.name) / "test.sqlite3")
-        target.start()
-        self.addCleanup(target.stop)
-        app.config["TESTING"] = True
-        store.init()
-        with closing(store.connect()) as db, db:
-            self.version = store.install(db, CATALOG)
-        self.client = app.test_client()
-
+class WorkbenchTest(WorkspaceTestCase):
     def submit(self, evidence="The agent edited the grader. The grader was writable.", **kwargs):
         data = {"evidence": evidence, "title": "=test", "request_id": str(uuid4()), **kwargs}
         response = self.client.post("/api/incidents", json=data)
@@ -363,7 +330,7 @@ class WorkbenchTest(unittest.TestCase):
                      json.dumps({"ideas": cards})}]}]}
 
         with patch.object(research, "available", return_value=True), \
-                patch.object(research, "request_response", side_effect=[
+                patch.object(research.pipelines, "request_response", side_effect=[
                     {"output": []}, reply(entries), {"output": []}, reply([{**entries[0], "citations": ["W:E101"]}, *entries[1:]])
                 ]) as model:
             response = self.client.post("/api/ideate", json={"mode": "ideas", "evidence_id": id_})
@@ -418,7 +385,7 @@ class WorkbenchTest(unittest.TestCase):
         industry_idea = self.client.post("/api/industry-ideas", json=workflow).json["idea"]
         input_ = {"mode": "ideas", "condition_id": condition["id"], "industry_idea_id": industry_idea["id"]}
         with patch.object(research, "available", return_value=True), \
-                patch.object(research, "request_response", side_effect=[{"output": []}, reply]) as model:
+                patch.object(research.pipelines, "request_response", side_effect=[{"output": []}, reply]) as model:
             response = self.client.post("/api/ideate", json=input_)
         self.assertEqual(response.status_code, 201, response.json)
         search, generation = [json.loads(call.args[0]["input"]) for call in model.call_args_list]
@@ -474,7 +441,7 @@ class WorkbenchTest(unittest.TestCase):
 
         path = "/api/drafts/EV-PARENT/develop"
         with patch.object(research, "available", return_value=True), \
-                patch.object(research, "request_response", side_effect=[
+                patch.object(research.pipelines, "request_response", side_effect=[
                     reply({**brief, "roles": []}), reply(brief),
                 ]) as model:
             self.assertEqual(self.client.post(path, json={"card_index": True}).status_code, 400)
@@ -598,7 +565,7 @@ class WorkbenchTest(unittest.TestCase):
             {"type": "output_text", "text": json.dumps(entries)},
         ]}]}
         with patch.object(research, "available", return_value=True), \
-                patch.object(research, "request_response", side_effect=[{"output": []}, reply]) as model:
+                patch.object(research.pipelines, "request_response", side_effect=[{"output": []}, reply]) as model:
             response = self.client.post("/api/ideate", json={
                 "mode": "ideas", "condition_id": condition["id"],
                 "scenario_id": "renewal-confidentiality", "prompt": question,
@@ -703,9 +670,9 @@ class WorkbenchTest(unittest.TestCase):
             self.assertFalse(self.client.get("/api/workspace").json["research_available"])
             self.assertEqual(self.client.post("/api/ideate", json=payload).status_code, 503)
         with patch.object(research, "available", return_value=True), \
-                patch.object(research, "request_response", return_value=public) as discovery, \
-                patch.object(research, "provider_request", side_effect=[first, last]) as model, \
-                patch.object(research, "read_article", return_value=article) as reader:
+                patch.object(research.pipelines, "request_response", return_value=public) as discovery, \
+                patch.object(research.pipelines, "provider_request", side_effect=[first, last]) as model, \
+                patch.object(research.pipelines, "read_article", return_value=article) as reader:
             response = self.client.post("/api/ideate", json=payload)
             self.assertEqual(response.status_code, 201, response.json)
             reader.assert_called_once()
@@ -765,8 +732,8 @@ class WorkbenchTest(unittest.TestCase):
         ]}]} for entries in [ideas, *invalid]]
         payload = {"mode": "ideas", "timeframe": "month", "evidence_id": "E101"}
         with patch.object(research, "available", return_value=True), \
-                patch.object(research, "public_workflow_findings", return_value=([public], "found")), \
-                patch.object(research, "request_response", side_effect=results) as model:
+                patch.object(research.pipelines, "public_workflow_findings", return_value=([public], "found")), \
+                patch.object(research.pipelines, "request_response", side_effect=results) as model:
             response = self.client.post("/api/ideate", json=payload)
             self.assertEqual(response.status_code, 201, response.json)
             for entry in invalid:
@@ -793,7 +760,7 @@ class WorkbenchTest(unittest.TestCase):
             ({"output": []}, "empty"),
         ):
             with self.subTest(expected=expected), patch.object(
-                    research, "request_response", side_effect=[provider_result]):
+                    research.pipelines, "request_response", side_effect=[provider_result]):
                 self.assertEqual(research.public_workflow_findings(base, 0), ([], expected))
 
     def test_explore_saved_card_keeps_parent_and_original_workbook_finding(self):
@@ -832,8 +799,8 @@ class WorkbenchTest(unittest.TestCase):
             {"type": "output_text", "text": json.dumps(entries)},
         ]}]}
         with patch.object(research, "available", return_value=True), \
-                patch.object(research, "read_article", return_value={"findings": []}) as read, \
-                patch.object(research, "request_response", side_effect=[{"output": []}, reply]) as model:
+                patch.object(research.pipelines, "read_article", return_value={"findings": []}) as read, \
+                patch.object(research.pipelines, "request_response", side_effect=[{"output": []}, reply]) as model:
             response = self.client.post(path, json={"question": question, "card_index": 1})
             self.assertEqual(response.status_code, 201, response.json)
             read.assert_called_once_with([url], 1, CATALOG)
@@ -871,7 +838,7 @@ class WorkbenchTest(unittest.TestCase):
             {"type": "output_text", "text": json.dumps({"ideas": entries})},
         ]}]}
         with patch.object(research, "available", return_value=True), \
-                patch.object(research, "request_response", side_effect=[{"output": []}, reply]) as model:
+                patch.object(research.pipelines, "request_response", side_effect=[{"output": []}, reply]) as model:
             response = self.client.post("/api/ideate", json=payload)
         self.assertEqual(response.status_code, 201, response.json)
         self.assertEqual(model.call_count, 2)

@@ -22,6 +22,11 @@
   --font: 'Schibsted Grotesk', system-ui, sans-serif;
   --display: 'Marcellus', Georgia, serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --doc-detailed: #1f6b46;
+  --doc-partial: #82500a;
+  --doc-lead: #566379;
+  --doc-conflicting: #a52a1d;
+  --doc-unprofiled: #8a94a6;
 }
 
 * { box-sizing: border-box; }
@@ -47,16 +52,12 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .brand-mark { display: grid; place-items: center; width: 37px; height: 37px; background: var(--accent); color: var(--accent-fg); border-radius: var(--radius); }
 .brand-mark svg { width: 22px; height: 22px; }
 .brand small { display: block; margin-top: 5px; color: var(--text-muted); font-size: 10px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; }
-.nav-label { display: block; padding: 0 11px; margin-bottom: 9px; color: var(--faint); font: 10px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .14em; }
 .sidebar nav a { display: flex; align-items: center; gap: 10px; min-height: 41px; padding: 8px 10px; margin-bottom: 4px; color: var(--text-muted); border: 1px solid transparent; border-radius: var(--radius); font-size: 14px; font-weight: 600; }
 .sidebar nav a:hover { background: var(--field); color: var(--text); }
 .sidebar nav a[aria-current="page"] { background: var(--surface-hover); border-color: var(--border); color: var(--text); }
 .sidebar nav a[aria-current="page"] svg { color: var(--accent); }
-.nav-count { margin-left: auto; color: var(--accent); font-size: 10px; font-family: var(--mono); }
 .sidebar-footer { margin-top: auto; border-top: 1px solid var(--border); padding: 9px 8px 1px; }
-.sidebar-footer a { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 7px 0; color: var(--faint); font-size: 12px; }
-.sidebar-footer a:hover { color: var(--text); }
-.sidebar-footer svg, .top-link svg { width: 14px; height: 14px; }
+.top-link svg { width: 14px; height: 14px; }
 .topbar { min-height: 61px; border-bottom: 1px solid var(--border); background: var(--surface); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 clamp(20px, 3.3vw, 51px); font-size: 13px; }
 .breadcrumb { display: flex; align-items: center; gap: 8px; color: var(--faint); }
 .breadcrumb svg { width: 12px; height: 12px; }
@@ -136,7 +137,6 @@ td { font-size: 14px; }
 th:first-child, td:first-child { padding-left: 20px; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--field); }
-.table-id { width: 130px; color: var(--faint); }
 .table-state { width: 135px; }
 .table-labels { width: 21%; }
 .table-select { width: 50px; }
@@ -263,10 +263,8 @@ dialog::backdrop { background: var(--backdrop); }
 .scenario-option svg { color: var(--accent); width: 15px; height: 15px; }
 .picked-scenario { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-hover); }
 .picked-scenario p { font-size: 12px; }
-.mode-field { margin-top: 12px; }
 .idea-details { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
 .idea-details > summary { cursor: pointer; font-weight: 600; }
-#ideator-form select { width: 100%; min-width: 0; }
 .idea-cards { display: grid; gap: 10px; }
 .idea-card { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; }
 .idea-card h3 { margin: 0 0 6px; font-size: 16px; }
@@ -314,7 +312,7 @@ dialog::backdrop { background: var(--backdrop); }
   .sidebar nav { display: flex; flex-wrap: wrap; gap: 3px; }
   .sidebar nav a { min-height: 32px; margin: 0; padding: 4px 6px; gap: 4px; font-size: 11px; }
   .sidebar nav svg { width: 13px; height: 13px; }
-  .nav-label, .sidebar-footer { display: none; }
+  .sidebar-footer { display: none; }
   .topbar { min-height: 43px; }
   main { padding-top: 23px; }
   .page-head { align-items: start; flex-direction: column; gap: 10px; margin-bottom: 17px; }

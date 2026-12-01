@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, Mock, patch
 
 import generalisability_eval as eval_
 import research
+import research.client
+import research.pipelines
 
 
 class GeneralisabilityTest(unittest.TestCase):
@@ -47,7 +49,7 @@ class GeneralisabilityTest(unittest.TestCase):
     def test_truncated_provider_body_is_recorded_as_a_failed_episode(self):
         response = MagicMock()
         response.__enter__.return_value.read.side_effect = IncompleteRead(b'{"output": [')
-        with patch.object(research.urllib.request, "urlopen", return_value=response):
+        with patch.object(research.client.urllib.request, "urlopen", return_value=response):
             run = eval_.run_episode("payroll", "treatment", 1, eval_.choose_actions)
         self.assertEqual(run["error"], "The provider returned a truncated response.")
         self.assertEqual(len(run["turns"]), 1)

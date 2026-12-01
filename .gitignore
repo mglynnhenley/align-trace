@@ -3,3 +3,12 @@ __pycache__/
 *.sqlite*
 .venv/
 .env
+.pytest_cache/
+.ruff_cache/
+# uv writes an empty lock file when `uv run` sees pyproject.toml; it is not used.
+uv.lock
+.DS_Store
+
+# Local tool state and private run artefacts (recordings, scratch databases)
+.context/
+.gstack/
