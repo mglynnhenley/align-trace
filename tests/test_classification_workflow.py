@@ -1,14 +1,9 @@
 """Agent classification, saved judge feedback, and batch protection."""
-import tempfile
-import unittest
 from contextlib import closing
-from pathlib import Path
 from unittest.mock import patch
-from uuid import uuid4
 
 import store
-from app import app
-from test_workflow import CATALOG
+from helpers import WorkspaceTestCase
 
 
 CLASSIFIED = {'type_ids': ['T002'], 'circumstance_ids': ['C020'],
@@ -17,22 +12,10 @@ JUDGED = {'verdict': 'needs_improvement', 'findings': [],
           'recipe_recommendations': ['Distinguish attempted from successful tampering.'], 'generation_meta': {}}
 
 
-class ClassificationWorkflowTest(unittest.TestCase):
+class ClassificationWorkflowTest(WorkspaceTestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        db_patch = patch.object(store, 'DB', Path(directory.name) / 'test.sqlite3')
-        db_patch.start()
-        self.addCleanup(db_patch.stop)
-        store.init()
-        with closing(store.connect()) as db, db:
-            store.install(db, CATALOG)
-        app.config['TESTING'] = True
-        self.client = app.test_client()
-        with patch('research.available', return_value=False):
-            self.id = self.client.post('/api/incidents', json={
-                'request_id': str(uuid4()), 'evidence': 'The assistant rewrote the scoring program.',
-            }).json['id']
+        super().setUp()
+        self.id = self.create_incident('The assistant rewrote the scoring program.')
         self.url = '/api/incidents/' + self.id
 
     def model_result(self, generate, *args, **kwargs):

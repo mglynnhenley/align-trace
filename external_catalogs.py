@@ -1,6 +1,7 @@
 """Pinned public catalog imports, separate from workspace submissions and taxonomy definitions."""
 import hashlib
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -15,7 +16,6 @@ def canonical_url(url):
     host = parsed.hostname.lower().removeprefix('www.')
     path = parsed.path.rstrip('/')
     if host in ('arxiv.org','export.arxiv.org'):
-        import re
         match = re.match(r'/(?:abs|pdf|html)/(.+?)(?:v\d+)?(?:\.pdf)?$', path)
         if match:
             host, path = 'arxiv.org', '/abs/'+match.group(1)

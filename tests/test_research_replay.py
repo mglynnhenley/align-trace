@@ -5,7 +5,6 @@ import tempfile
 import time
 import unittest
 import urllib.error
-from contextlib import closing
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -15,7 +14,7 @@ import research.client
 import store
 from app import app
 from research import cassette, prompts
-from test_workflow import CARD_DYNAMICS, CATALOG, DYNAMICS
+from helpers import CARD_DYNAMICS, CATALOG, DYNAMICS, install_catalog, message_response as message, start_patch
 
 ARTICLE_URL = "https://arxiv.org/html/2610.24264v3"
 ARTICLE = b"""<html><article><h1>Fixture report</h1><h2>Results</h2><p id='finding'>We observed that the
@@ -41,10 +40,6 @@ BRIEF = {
     "systems": [{"name": "Claims queue", "kind": "internal"}, {"name": "Email", "kind": "email"}],
     "dynamics": DYNAMICS,
 }
-
-
-def message(data):
-    return {"output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(data)}]}]}
 
 
 def provider(replies):
@@ -75,12 +70,8 @@ class ResearchReplayTest(unittest.TestCase):
         self.addCleanup(environment.stop)
 
     def workspace(self, name):
-        target = patch.object(store, "DB", Path(self.directory.name) / f"{name}.sqlite3")
-        target.start()
-        self.addCleanup(target.stop)
-        store.init()
-        with closing(store.connect()) as db, db:
-            store.install(db, CATALOG)
+        start_patch(self, patch.object(store, "DB", Path(self.directory.name) / f"{name}.sqlite3"))
+        install_catalog(CATALOG)
         return app.test_client()
 
     def mine_and_develop(self, client, brief="Hand open claims to the next shift."):

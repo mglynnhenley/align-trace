@@ -1,12 +1,12 @@
 """Scripted extraction checks; these test contracts, not live model quality."""
 
 import copy
-import json
 import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
+from helpers import message_response as response
 from research import cassette
 from research.errors import ResearchError
 from research.incidents import analyze_reward_hacking
@@ -22,12 +22,6 @@ def output(values=None, quotes=None, applicable=True):
         'evidence': {field: {'source_id': 'evidence' if field in (quotes or {}) else '',
                              'quote': (quotes or {}).get(field, '')} for field in FIELDS},
     }
-
-
-def response(data):
-    return {'output': [{'type': 'message', 'content': [
-        {'type': 'output_text', 'text': json.dumps(data)},
-    ]}]}
 
 
 class RewardHackingAnalysisTests(unittest.TestCase):

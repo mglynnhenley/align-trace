@@ -6,17 +6,18 @@ import time
 from .client import request_response
 from .errors import ResearchError
 from .incidents import incident_sources
-from .schemas import object_schema, response_json
+from .schemas import json_schema_format, object_schema, output_json
 
-TEXT = {"type": "string", "minLength": 1, "maxLength": 1000}
+VERDICTS = ("supported", "needs_improvement", "insufficient_evidence")
+FINDING_TEXT = {"type": "string", "minLength": 1, "maxLength": 1000}
 SCHEMA = object_schema(
-    verdict={"type": "string", "enum": ["supported", "needs_improvement", "insufficient_evidence"]},
+    verdict={"type": "string", "enum": list(VERDICTS)},
     findings={"type": "array", "maxItems": 10, "items": object_schema(
-        issue=TEXT, recommendation=TEXT,
+        issue=FINDING_TEXT, recommendation=FINDING_TEXT,
         source_id={"type": "string", "minLength": 1, "maxLength": 100},
         quote={"type": "string", "minLength": 1, "maxLength": 1600},
     )},
-    recipe_recommendations={"type": "array", "maxItems": 5, "items": TEXT},
+    recipe_recommendations={"type": "array", "maxItems": 5, "items": FINDING_TEXT},
 )
 
 INSTRUCTIONS = """Independently assess the supplied incident classification against its sources and taxonomy.
@@ -49,7 +50,7 @@ def parse_judgment(data, sources):
     try:
         if not isinstance(data, dict) or set(data) != {"verdict", "findings", "recipe_recommendations"}:
             raise ValueError
-        if data["verdict"] not in ("supported", "needs_improvement", "insufficient_evidence"):
+        if data["verdict"] not in VERDICTS:
             raise ValueError
         findings, recommendations = data["findings"], data["recipe_recommendations"]
         if (not isinstance(findings, list) or len(findings) > 10
@@ -81,12 +82,7 @@ def judge_classification(record, catalog, classification):
         "instructions": INSTRUCTIONS,
         "input": json.dumps({"sources": sources, "taxonomy": taxonomy,
                              "classification": classification}, ensure_ascii=False),
-        "text": {"format": {"type": "json_schema", "name": "incident_classification_judgment",
-                            "strict": True, "schema": SCHEMA}},
+        "text": json_schema_format("incident_classification_judgment", SCHEMA),
         "max_output_tokens": 5000,
     }, time.monotonic() + 75)
-    try:
-        data = response_json(response.get("output") or [])
-    except (AttributeError, KeyError, TypeError, ValueError, StopIteration):
-        raise ResearchError("The model did not return a readable classification judgment. Try again.") from None
-    return parse_judgment(data, sources)
+    return parse_judgment(output_json(response, "classification judgment"), sources)

@@ -1,4 +1,5 @@
-/* Preloaded research taxonomy. Independent of workbook setup and model credentials. */
+/* Preloaded research taxonomy. Independent of workbook setup and model credentials.
+   Relies on the DOM and request helpers defined in app.js, which loads first. */
 (() => {
   let data;
   let focusedCase = "";
@@ -10,8 +11,15 @@
   const title = id => data.taxonomy.terms.find(term => term.id === id)?.name || id;
   const groupName = id => data.taxonomy.groups.find(group => group.id === id)?.name || "Other dimensions";
   const badge = (text, warning = false) => node("span", { class: "annotation-status" + (warning ? " annotation-warning" : "") }, text);
+  const showMore = (container, label, onClick) => {
+    const more = button(label, "secondary");
+    more.addEventListener("click", onClick);
+    container.append(node("div", { class: "source-history-row" }, more));
+  };
 
   const assessmentNames = { supported_departure: "Supported departure", no_supported_departure: "No supported departure", insufficient_evidence: "Insufficient evidence" };
+  const factHeadings = { task: "Task", action: "Observed action", obligation: "Applicable obligation", departure: "Departure from obligation", mechanism: "Mechanism", outcome: "Outcome" };
+  const importedStatuses = { imported_saved: "Imported · awaiting extraction", imported_analyzing: "Imported · analysis in progress", imported_analyzed: "Database account · model extraction unreviewed", imported_declined: "Provider declined · no model annotation", imported_error: "Imported · extraction failed" };
   function unitDetails(unit) {
     const catalog = (unit.evidence_refs || []).length > 0;
     return node("details", { class: "action-unit alignment-term" },
@@ -19,10 +27,10 @@
         node("span", { class: "term-definition" }, `${unit.actor} · ${assessmentNames[unit.assessment]} · Action ${unit.stage}`))),
       node("div", { class: "alignment-term-body" },
         node("p", { class: "muted" }, `Episode: ${unit.episode}. ${catalog ? "Pilot: quotes reproduce pinned catalog claims, not original transcript wording." : (unit.database_name ? `Database account: ${unit.database_name}. Model extraction; quotes match this account, not an independently checked trace.` : "Model-generated: quote presence checked; support has not been independently reviewed.")}`),
-        ["task", "action", "obligation", "departure", "mechanism", "outcome"].map(key => {
+        Object.keys(factHeadings).map(key => {
           const fact = unit[key];
           const ref = (unit.evidence_refs || []).find(r => r.claim_id === fact.claim_id);
-          return node("section", { class: "action-fact" }, node("h3", {}, { task: "Task", action: "Observed action", obligation: "Applicable obligation", departure: "Departure from obligation", mechanism: "Mechanism", outcome: "Outcome" }[key]),
+          return node("section", { class: "action-fact" }, node("h3", {}, factHeadings[key]),
             node("p", {}, fact.statement || "Not established by the selected evidence."),
             fact.quote && node("blockquote", { class: "fact-quote" }, fact.quote),
             ref && node("p", { class: "muted" }, externalLink(ref.url, `Catalog claim ${ref.claim_id} · ${ref.assessment}`), ref.limitation && " · " + ref.limitation));
@@ -32,7 +40,7 @@
   }
   function renderActions() {
     const query = $("#action-search").value.trim().toLowerCase();
-    const units = data.action_records.filter(u => [u.actor, u.episode, ...["task", "action", "obligation", "departure", "mechanism", "outcome"].map(k => u[k].statement)].join(" ").toLowerCase().includes(query));
+    const units = data.action_records.filter(u => [u.actor, u.episode, ...Object.keys(factHeadings).map(k => u[k].statement)].join(" ").toLowerCase().includes(query));
     $("#action-count").textContent = `${units.length} action records across ${new Set(units.map(u => u.case_id)).size} sources · Structural pilot and unreviewed model extractions, not an accuracy benchmark`;
     $("#action-results").replaceChildren(...data.action_model.action_families.map(family => {
       const members = units.filter(u => u.action_families.includes(family.id));
@@ -98,7 +106,7 @@
       const coreIds = new Set(c.core_behaviours.map(l => l.term_id));
       const additional = c.model_annotations.filter(l => !coreIds.has(l.term_id));
       const annotations = c.model_annotations.filter(l => coreIds.has(l.term_id));
-      const importedStatuses = { imported_saved: "Imported · awaiting extraction", imported_analyzing: "Imported · analysis in progress", imported_analyzed: "Database account · model extraction unreviewed", imported_declined: "Provider declined · no model annotation", imported_error: "Imported · extraction failed" };
+      const units = (data.action_records || []).filter(u => u.case_id === c.case_id);
       const status = importedStatuses[c.automated_status] || (c.automated_status === "structural_pilot" ? "Action pilot · assistant-authored" : c.automated_status === "generated_unreviewed" ? "New model suggestions · unreviewed" : c.automated_status === "provider_abstention" ? "Assistant only · provider declined"
         : c.review_flags.length ? "Open review question" : !c.core_behaviours.length ? "No supported core behaviour" : "Assistant-reviewed core labels");
       return node("details", { class: "alignment-case", open: Boolean(focusedCase) || cases.length === 1 },
@@ -113,7 +121,7 @@
           c.linked_sources?.length > 0 && node("details", { class: "annotation-section" }, node("summary", {}, "Reports linked by the database · not independently checked"), c.linked_sources.map(url => node("p", {}, externalLink(url, url)))),
           c.shared_reporting?.length > 0 && node("details", { class: "annotation-section" }, node("summary", {}, `${c.shared_reporting.length} records share reporting · possible overlap`), node("p", { class: "muted" }, "Shared reports can cover multiple actions. These records have not been merged and do not count as independent corroboration."), c.shared_reporting.map(other => node("p", {}, externalLink(other.url, other.title)))),
           c.import_error && node("p", { class: "form-error" }, c.import_error),
-          (data.action_records || []).some(u => u.case_id === c.case_id) ? (data.action_records || []).filter(u => u.case_id === c.case_id).map(unitDetails) : node("p", { class: "muted" }, c.database_id ? "Bounded action records have not been extracted. This imported account is unassessed; it is not a negative finding." : "Legacy case-level annotations. Bounded action records have not been extracted for this source."),
+          units.length ? units.map(unitDetails) : node("p", { class: "muted" }, c.database_id ? "Bounded action records have not been extracted. This imported account is unassessed; it is not a negative finding." : "Legacy case-level annotations. Bounded action records have not been extracted for this source."),
           node("h3", {}, (c.automated_status === "generated_unreviewed" || c.database_id) ? "Suggested alignment patterns" : "Alignment pattern decisions"),
           c.core_behaviours.length ? node("ul", { class: "core-decisions" }, c.core_behaviours.map(l =>
             node("li", {}, node("strong", {}, title(l.term_id)), badge(l.stage))))
@@ -133,20 +141,16 @@
             node("p", {}, "Conditions, safeguards and impacts have not been separately extracted for this collection. These fields are not inferred from behaviour labels."),
             node("p", { class: "muted" }, "Model-generated annotations are not independent human validation."))));
     }) : [node("p", { class: "empty" }, "No incidents match. Clear the filters to return to the full collection.")]));
-    if (cases.length > caseLimit) { const more = button("Show 40 more sources", "secondary"); more.addEventListener("click", () => { caseLimit += 40; renderCases(); }); $("#vals-results").append(node("div", { class: "source-history-row" }, more)); }
+    if (cases.length > caseLimit) showMore($("#vals-results"), "Show 40 more sources", () => { caseLimit += 40; renderCases(); });
   }
 
   function applyRoute() {
-    const [view, query = ""] = location.hash.slice(1).split("?");
-    const params = new URLSearchParams(query);
+    const [view, params] = parseHash();
     taxonomyView = view === "vals" ? "evidence" : params.get("view") || "actions";
     if (!["actions", "groups", "list", "evidence", "proposals"].includes(taxonomyView)) taxonomyView = "actions";
     for (const [id, visible] of [["taxonomy-actions-view", taxonomyView === "actions"], ["taxonomy-dictionary-view", ["groups", "list"].includes(taxonomyView)],
       ["taxonomy-evidence-view", taxonomyView === "evidence"], ["taxonomy-proposals-view", taxonomyView === "proposals"]]) $("#" + id).hidden = !visible;
-    for (const link of $$("[data-taxonomy-view]")) {
-      if (link.dataset.taxonomyView === taxonomyView) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-    }
+    markCurrent($$("[data-taxonomy-view]"), link => link.dataset.taxonomyView === taxonomyView);
     if (!data) return;
     focusedCase = params.get("case") || "";
     caseLimit = 40;
@@ -163,21 +167,21 @@
     $("#taxonomy-source-progress").textContent = data.model_available ? "Ready to analyze new source material." : "You can save sources now. Analysis needs a model connection on the server.";
     const statuses = { declined: "Provider declined · no model annotation", saved: "Saved · not analyzed", analyzing: "Analysis in progress", analyzed: "Analyzed · suggestions ready", error: "Saved · analysis needs retry" };
     $("#taxonomy-source-history").replaceChildren(...((data.sources || []).length ? data.sources.slice(0, sourceLimit).map(source => {
-      const retry = button(source.status === "analyzed" ? "Extract action records" : source.status === "error" ? "Retry analysis" : "Analyze source");
-      retry.disabled = !data.model_available || source.status === "declined";
-      retry.addEventListener("click", async () => {
-        retry.disabled = true;
+      const analyze = button(source.status === "analyzed" ? "Extract action records" : source.status === "error" ? "Retry analysis" : "Analyze source");
+      analyze.disabled = !data.model_available || source.status === "declined";
+      analyze.addEventListener("click", async () => {
+        analyze.disabled = true;
         try { await analyzeSource(source.id); } catch (error) { showError($("#taxonomy-source-error"), error.message); }
-        finally { retry.disabled = !data.model_available; }
+        finally { analyze.disabled = !data.model_available; }
       });
       return node("article", { class: "source-history-row" }, node("h3", {}, source.title),
         node("p", { class: "muted" }, [source.database_name, statuses[source.status]].filter(Boolean).join(" · ")),
         source.result && node("p", {}, `${source.result.units?.length || 0} action records · ${source.result.labels.length} alignment pattern annotations · ${source.result.proposed_terms.length} proposed categories`),
         source.error && node("p", { class: "form-error" }, source.error),
-        source.status === "analyzed" ? node("a", { class: "text-action", href: "#taxonomy?view=evidence&case=" + source.id }, "See the supporting evidence") : retry,
-        source.status === "analyzed" && !source.result.units && retry);
+        source.status === "analyzed" ? node("a", { class: "text-action", href: "#taxonomy?view=evidence&case=" + source.id }, "See the supporting evidence") : analyze,
+        source.status === "analyzed" && !source.result.units && analyze);
     }) : [node("p", { class: "empty" }, "The starting collection is already loaded. Add a source above to extend its evidence.")]));
-    if ((data.sources || []).length > sourceLimit) { const more = button("Show 20 more sources", "secondary"); more.addEventListener("click", () => { sourceLimit += 20; renderSources(); }); $("#taxonomy-source-history").append(node("div", { class: "source-history-row" }, more)); }
+    if ((data.sources || []).length > sourceLimit) showMore($("#taxonomy-source-history"), "Show 20 more sources", () => { sourceLimit += 20; renderSources(); });
     $("#catalog-imports").replaceChildren(...(data.catalogs || []).map(catalog => {
       const sources = data.sources.filter(s => s.database_id === catalog.id);
       const analyzed = sources.filter(s => s.status === "analyzed").length;
@@ -219,7 +223,7 @@
       $("#alignment-facets").replaceChildren(...Object.entries(taxonomy.supporting_vocabularies).map(([key, entries]) =>
         node("section", {}, node("h3", {}, { factors: "Conditions", impacts: "Impacts", controls: "Safeguards" }[key]),
           node("ul", {}, entries.map(item => node("li", {}, item.name || item.label || item.id))))));
-      renderDictionary(); applyRoute(); renderCases(); renderSources(); renderActions();
+      applyRoute(); renderSources();
     } catch (error) {
       applyRoute();
       $("#data-coverage").textContent = "The taxonomy could not be loaded.";

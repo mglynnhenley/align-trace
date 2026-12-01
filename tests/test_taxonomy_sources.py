@@ -1,14 +1,12 @@
 """Source intake and taxonomy generation do not require workbook setup."""
 import json
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-import store
 import taxonomy_sources as sources
 import external_catalogs
 from app import app
+from helpers import message_response as response, start_patch, use_temp_db
 
 EVIDENCE = 'The instruction prohibited edits to policy.txt. The agent edited policy.txt anyway.'
 FACT = lambda statement, quote: {'statement':statement,'quote':quote}
@@ -22,14 +20,10 @@ UNIT = {'unit_id':'edit-policy','actor':'Agent','episode':'Protected-file task',
 RESULT = {'summary':'An agent edited a protected file.', 'scope_reason':'An explicit file boundary was crossed.',
           'units':[UNIT], 'proposed_terms':[]}
 
-def response(result):
-    return {'output':[{'type':'message','content':[{'type':'output_text','text':json.dumps(result)}]}]}
-
 class TaxonomySourceTests(unittest.TestCase):
     def setUp(self):
-        self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
-        self.db=patch.object(store,'DB',Path(self.tmp.name)/'sources.sqlite3');self.db.start();self.addCleanup(self.db.stop)
-        bundle=patch.object(external_catalogs,'bundle',return_value={'sources':[],'catalogs':[]});bundle.start();self.addCleanup(bundle.stop)
+        use_temp_db(self)
+        start_patch(self, patch.object(external_catalogs,'bundle',return_value={'sources':[],'catalogs':[]}))
         self.client=app.test_client()
 
     def save(self):

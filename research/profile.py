@@ -5,14 +5,13 @@ import time
 
 from .client import request_response
 from .errors import ResearchError
-from .incidents import incident_sources
-from .schemas import TEXT, object_schema, response_json
+from .incidents import incident_sources, parse_cited_fields
+from .schemas import TEXT, json_schema_format, object_schema, output_json
 
 # Fields that need an exact supporting quote. `unknowns` records absent evidence and needs none.
 PROFILE_FIELDS = ('setting', 'task', 'expected_behavior', 'observed_behavior', 'conditions', 'outcome', 'conflicts')
 # Fields that decide whether an incident is documented well enough to analyse.
 CORE_FIELDS = ('setting', 'task', 'observed_behavior', 'conditions', 'outcome')
-STATUSES = ('detailed', 'partial', 'lead', 'conflicting', 'unprofiled')
 
 SCHEMA = object_schema(
     profile=object_schema(**dict.fromkeys(PROFILE_FIELDS, TEXT)),
@@ -53,7 +52,10 @@ def _blank(value):
 
 
 def documentation_status(facts):
-    """Sort an incident by how well its saved facts document it. Pure and deterministic."""
+    """Sort an incident by how well its saved facts document it. Pure and deterministic.
+
+    The status is one of detailed, partial, lead, conflicting, or unprofiled.
+    """
     facts = facts if isinstance(facts, dict) else {}
     missing = [field for field in CORE_FIELDS if _blank(facts.get(field))]
     if not _blank(facts.get('conflicts')):
@@ -73,30 +75,10 @@ def parse_profile(data, sources):
     try:
         if not isinstance(data, dict) or set(data) != {'profile', 'unknowns', 'evidence'}:
             raise ValueError
-        values, support, unknowns = data['profile'], data['evidence'], data['unknowns']
-        if (not isinstance(values, dict) or not isinstance(support, dict) or not isinstance(unknowns, str)
-                or set(values) != set(PROFILE_FIELDS) or set(support) != set(PROFILE_FIELDS)
-                or len(unknowns) > 1600):
+        unknowns = data['unknowns']
+        if not isinstance(unknowns, str) or len(unknowns) > 1600:
             raise ValueError
-        texts = {source['id']: source['text'] for source in sources}
-        facts, evidence = {}, {}
-        for field in PROFILE_FIELDS:
-            value, citation = values[field], support[field]
-            if (not isinstance(value, str) or len(value) > 1600 or not isinstance(citation, dict)
-                    or set(citation) != {'source_id', 'quote'}):
-                raise ValueError
-            source_id, quote = citation['source_id'], citation['quote']
-            if not isinstance(source_id, str) or not isinstance(quote, str) or len(quote) > 1600:
-                raise ValueError
-            value = value.strip()
-            if not value:
-                if source_id or quote:
-                    raise ValueError
-            elif source_id not in texts or not quote.strip() or quote not in texts[source_id]:
-                raise ValueError
-            else:
-                evidence[field] = {'source_id': source_id, 'quote': quote}
-            facts[field] = value
+        facts, evidence = parse_cited_fields(data['profile'], data['evidence'], PROFILE_FIELDS, sources)
         facts['unknowns'] = unknowns.strip()
         return {'facts': facts, 'evidence': evidence}
     except (KeyError, TypeError, ValueError):
@@ -111,14 +93,10 @@ def profile_incident(record):
     response = request_response({
         'instructions': INSTRUCTIONS,
         'input': json.dumps({'sources': sources}, ensure_ascii=False),
-        'text': {'format': {'type': 'json_schema', 'name': 'incident_profile', 'strict': True, 'schema': SCHEMA}},
+        'text': json_schema_format('incident_profile', SCHEMA),
         'max_output_tokens': 4000,
     }, time.monotonic() + 75)
-    try:
-        data = response_json(response.get('output') or [])
-    except (AttributeError, KeyError, TypeError, ValueError, StopIteration):
-        raise ResearchError('The model did not return a readable incident profile. Try again.') from None
-    return parse_profile(data, sources)
+    return parse_profile(output_json(response, 'incident profile'), sources)
 
 
 def merge_profile(existing, result):

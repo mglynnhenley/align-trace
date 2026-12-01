@@ -6,7 +6,7 @@ import tempfile
 import shutil
 from pathlib import Path
 import action_records
-from tests.test_taxonomy_sources import UNIT, EVIDENCE
+from test_taxonomy_sources import UNIT, EVIDENCE
 
 ROOT=Path('taxonomy/alignment_incidents')
 

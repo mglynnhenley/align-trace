@@ -9,8 +9,8 @@ from .client import request_response
 from .errors import ResearchError
 from .prompts import (DYNAMICS_INSTRUCTIONS, EVAL_BRIEF_INSTRUCTIONS, IDEA_INSTRUCTIONS, INSTRUCTIONS,
                       WORKFLOW_FOLLOW_UP, WORKFLOW_RESEARCH, WORKFLOW_TASK_MINING)
-from .schemas import (BRIEF_SCHEMA, IDEA_FIELDS, IDEAS_SCHEMA, SCHEMA, citation_sources, parse_eval_brief,
-                      parse_ideas, parse_plan)
+from .schemas import (BRIEF_SCHEMA, IDEA_FIELDS, IDEAS_SCHEMA, SCHEMA, citation_sources, json_schema_format,
+                      parse_eval_brief, parse_ideas, parse_plan)
 from .tools import TOOLS, find_evidence, read_article
 
 
@@ -18,7 +18,7 @@ def provider_request(messages, deadline, tools_pending):
     return request_response({
         "instructions": INSTRUCTIONS, "input": messages, "tools": TOOLS,
         "tool_choice": "auto" if tools_pending else "none",
-        "text": {"format": {"type": "json_schema", "name": "long_horizon_eval", "strict": True, "schema": SCHEMA}},
+        "text": json_schema_format("long_horizon_eval", SCHEMA),
         "max_output_tokens": 5500,
     }, deadline)
 
@@ -123,7 +123,7 @@ def run_ideas(base, catalog, sources, *, parent_card=None):
     response = request_response({
         "instructions": IDEA_INSTRUCTIONS + DYNAMICS_INSTRUCTIONS,
         "input": json.dumps(inputs, ensure_ascii=False),
-        "text": {"format": {"type": "json_schema", "name": "alignment_ideas", "strict": True, "schema": IDEAS_SCHEMA}},
+        "text": json_schema_format("alignment_ideas", IDEAS_SCHEMA),
         "max_output_tokens": 3600,
     }, deadline)
     ideas, citations = parse_ideas(response.get("output") or [], references, public=public, incident=incident,
@@ -150,7 +150,7 @@ def run_eval_brief(card, timeframe, condition):
     response = request_response({
         "instructions": EVAL_BRIEF_INSTRUCTIONS,
         "input": json.dumps(inputs, ensure_ascii=False),
-        "text": {"format": {"type": "json_schema", "name": "alignment_eval_brief", "strict": True, "schema": BRIEF_SCHEMA}},
+        "text": json_schema_format("alignment_eval_brief", BRIEF_SCHEMA),
         "max_output_tokens": 2200,
     }, time.monotonic() + 55)
     return parse_eval_brief(response.get("output") or [])

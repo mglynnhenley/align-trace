@@ -1,6 +1,5 @@
 import copy
 import hashlib
-import json
 import runpy
 import tempfile
 import unittest
@@ -11,7 +10,8 @@ import action_records
 import external_catalogs
 import store
 from app import app
-from tests.test_taxonomy_sources import EVIDENCE,RESULT,response
+from helpers import message_response as response
+from test_taxonomy_sources import EVIDENCE,RESULT
 
 class ExternalCatalogTests(unittest.TestCase):
     def test_pinned_catalogs_and_stable_identifiers(self):

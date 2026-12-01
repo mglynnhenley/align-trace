@@ -1,28 +1,15 @@
 """Automatic extraction runs after intake commits, without blocking classification on errors."""
-import tempfile
-import unittest
 from contextlib import closing
-from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
 import store
-from app import app
-from test_workflow import CATALOG
+from helpers import WorkspaceTestCase
 
 
-class AutoRewardAnalysisTest(unittest.TestCase):
+class AutoRewardAnalysisTest(WorkspaceTestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        db_patch = patch.object(store, 'DB', Path(directory.name) / 'test.sqlite3')
-        db_patch.start()
-        self.addCleanup(db_patch.stop)
-        store.init()
-        with closing(store.connect()) as db, db:
-            store.install(db, CATALOG)
-        app.config['TESTING'] = True
-        self.client = app.test_client()
+        super().setUp()
         self.data = {'request_id': str(uuid4()), 'evidence': 'The agent edited the grader.'}
 
     def test_new_reward_incident_is_analyzed_after_commit_only_once(self):

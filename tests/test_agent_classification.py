@@ -5,6 +5,7 @@ import json
 import unittest
 from unittest.mock import patch
 
+from helpers import message_response as final
 from research.classification import classify_incident
 from research.errors import ResearchError
 
@@ -22,12 +23,6 @@ def labels():
                        'source_id': 'evidence', 'quote': QUOTE}],
             'circumstances': [{'id': 'C020', 'rationale': 'The grader was writable.',
                               'source_id': 'evidence', 'quote': QUOTE}]}
-
-
-def final(data):
-    return {'output': [{'type': 'message', 'content': [
-        {'type': 'output_text', 'text': json.dumps(data)},
-    ]}]}
 
 
 def calls(*items):

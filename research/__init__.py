@@ -1,12 +1,17 @@
-"""Optional, read-only research tools for model-assisted Ideator drafts.
+"""Optional, read-only model-assisted research: task mining, eval drafts, and incident analysis.
 
-client      sends requests to the model provider (OpenRouter)
-cassette    records and replays model requests and article fetches
-provenance  traces the model, prompts, and code version behind each draft
-prompts     model instructions
-schemas     output schemas and response validation
-tools       workbook evidence search and article reading
-pipelines   task mining, eval briefs, and detailed plans
+client                sends requests to the model provider (OpenRouter)
+cassette              records and replays model requests and article fetches
+provenance            traces the model, prompts, and code version behind each draft
+errors                the user-facing ResearchError
+prompts               model instructions for task mining, eval briefs, and detailed plans
+schemas               output schemas and response validation
+tools                 workbook evidence search and article reading
+pipelines             task mining, eval briefs, and detailed plans
+incidents             incident evidence sources and reward-hacking breakdowns
+profile               incident profiles and documentation status
+classification        taxonomy labels for an incident, with read-only tools
+classification_judge  independent critique of an incident classification
 """
 
 from . import cassette

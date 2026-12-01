@@ -4,7 +4,6 @@ Run from repository root with PYTHONPATH=. and provider environment loaded for -
 Rebuilding does not fetch the network. Original source labels and severity are never model answers.
 """
 import argparse
-import copy
 import hashlib
 import json
 import re

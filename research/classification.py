@@ -6,7 +6,7 @@ import time
 from .client import request_response
 from .errors import ResearchError
 from .incidents import incident_sources
-from .schemas import TEXT, array_schema, object_schema, response_json
+from .schemas import TEXT, array_schema, json_schema_format, object_schema, response_json
 
 MAX_ROUNDS = 3
 MAX_TOOL_CALLS = 5
@@ -115,8 +115,7 @@ def classify_incident(record, catalog, *, instructions_override=None):
         response = request_response({
             'instructions': instructions, 'input': list(messages), 'tools': TOOLS,
             'tool_choice': 'none' if round_index == MAX_ROUNDS - 1 else 'auto',
-            'text': {'format': {'type': 'json_schema', 'name': 'incident_classification',
-                                'strict': True, 'schema': SCHEMA}},
+            'text': json_schema_format('incident_classification', SCHEMA),
             'max_output_tokens': 4000,
         }, deadline)
         if not isinstance(response, dict) or not isinstance(response.get('output'), list):

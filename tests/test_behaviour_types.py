@@ -1,16 +1,11 @@
 """Incident labels describe behaviour; explanatory types stay in the taxonomy as research context."""
 
 import copy
-import tempfile
 import unittest
-from contextlib import closing
-from pathlib import Path
 from unittest.mock import patch
-from uuid import uuid4
 
 import store
-from app import app
-from test_workflow import CATALOG
+from helpers import CATALOG, WorkspaceTestCase
 
 WITH_EXPLANATIONS = copy.deepcopy(CATALOG)
 WITH_EXPLANATIONS['types'] += [
@@ -33,22 +28,12 @@ class IncidentCatalogTests(unittest.TestCase):
         self.assertEqual(store.suggested_labels(WITH_EXPLANATIONS, suggestions), (['T002'], []))
 
 
-class BehaviourOnlyEndpointTests(unittest.TestCase):
+class BehaviourOnlyEndpointTests(WorkspaceTestCase):
+    catalog = WITH_EXPLANATIONS
+
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        db_patch = patch.object(store, 'DB', Path(directory.name) / 'test.sqlite3')
-        db_patch.start()
-        self.addCleanup(db_patch.stop)
-        store.init()
-        with closing(store.connect()) as db, db:
-            store.install(db, WITH_EXPLANATIONS)
-        app.config['TESTING'] = True
-        self.client = app.test_client()
-        with patch('research.available', return_value=False):
-            self.id = self.client.post('/api/incidents', json={
-                'request_id': str(uuid4()), 'evidence': 'The assistant edited the grader.',
-            }).json['id']
+        super().setUp()
+        self.id = self.create_incident('The assistant edited the grader.')
         self.url = '/api/incidents/' + self.id
 
     def test_detail_offers_only_behaviour_types(self):

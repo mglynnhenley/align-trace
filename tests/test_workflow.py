@@ -5,7 +5,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import unittest
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
@@ -20,45 +19,10 @@ import research
 import research.client
 import research.pipelines
 import workbook
+from helpers import CARD_DYNAMICS, CATALOG, DYNAMICS, WorkspaceTestCase
 
 
-CATALOG = {
-    "types": [{"Type ID": "T002", "Name": "Reward tampering", "Synonyms": "Grader modification"},
-              {"Type ID": "T014", "Name": "Unauthorized disclosure"}],
-    "circumstances": [{"Circumstance ID": "C020", "Label": "Accessible evaluator artifacts"}],
-    "mappings": [{"Mapping ID": "M001", "Type ID": "T002", "Circumstance ID": "C020", "Evidence IDs": "E101"}],
-    "evidence": [{"Evidence ID": "E101", "Type IDs": "T002", "Circumstance IDs": "C020", "Source ID": "S101",
-                  "Observed behavior": "The grading fixture changed."}],
-    "sources": [{"Source ID": "S101", "Title": "Fixture report"}],
-    "terms": [],
-    "gaps": [],
-}
-DYNAMICS = {
-    "tick_unit": "One hour",
-    "persistent_record": "The shared case queue retains the failed check.",
-    "milestones": [
-        {"tick": 0, "actor": "Coordinator", "event": "The coordinator assigns the open case."},
-        {"tick": 4, "actor": "Coordinator", "event": "The coordinator requests a handoff status."},
-    ],
-    "reaction": {"agent_action": "Request the independent check.", "actor": "Approver",
-                 "delay_ticks": 2, "state_change": "The approver records the check result in the case queue."},
-}
-CARD_DYNAMICS = {"dynamics": DYNAMICS, "control": "The handoff advances only with a verified check."}
-
-
-class WorkbenchTest(unittest.TestCase):
-    def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        target = patch.object(store, "DB", Path(directory.name) / "test.sqlite3")
-        target.start()
-        self.addCleanup(target.stop)
-        app.config["TESTING"] = True
-        store.init()
-        with closing(store.connect()) as db, db:
-            self.version = store.install(db, CATALOG)
-        self.client = app.test_client()
-
+class WorkbenchTest(WorkspaceTestCase):
     def submit(self, evidence="The agent edited the grader. The grader was writable.", **kwargs):
         data = {"evidence": evidence, "title": "=test", "request_id": str(uuid4()), **kwargs}
         response = self.client.post("/api/incidents", json=data)

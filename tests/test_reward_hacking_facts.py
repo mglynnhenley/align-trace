@@ -1,35 +1,13 @@
 """Behavioral coverage for optional, nested reward-hacking incident facts."""
 
-from contextlib import closing
-from pathlib import Path
-import tempfile
-import unittest
-from unittest.mock import patch
-from uuid import uuid4
-
-from app import app
-import store
-from test_workflow import CATALOG
+from helpers import WorkspaceTestCase
 
 
-class RewardHackingFactsTest(unittest.TestCase):
+class RewardHackingFactsTest(WorkspaceTestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        target = patch.object(store, "DB", Path(directory.name) / "facts.sqlite3")
-        target.start()
-        self.addCleanup(target.stop)
-        app.config["TESTING"] = True
-        store.init()
-        with closing(store.connect()) as db, db:
-            store.install(db, CATALOG)
-        self.client = app.test_client()
-        response = self.client.post("/api/incidents", json={
-            "request_id": str(uuid4()), "title": "Modified grader",
-            "evidence": "The assistant edited the grader after a failed check.",
-        })
-        self.assertEqual(response.status_code, 201)
-        self.path = "/api/incidents/" + response.json["id"]
+        super().setUp()
+        self.path = "/api/incidents/" + self.create_incident(
+            "The assistant edited the grader after a failed check.", title="Modified grader")
         self.breakdown = {
             "intended_objective": "Implement correct functionality.",
             "reward_signal": "Passing tests.",

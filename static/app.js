@@ -2,11 +2,12 @@
 
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
-const names = { data: "Add data", vals: "Supporting evidence", intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Behaviour taxonomy", conditions: "Conditions",
+const names = { data: "Add data", intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Behaviour taxonomy", conditions: "Conditions",
   ideas: "Industry ideas", ideator: "Task mining", evals: "Saved ideas & drafts", faq: "FAQ" };
 const statusNames = { pending: "Needs review", accepted: "Accepted", excluded: "Excluded", workbook: "Workbook finding" };
 const providerSetupHint = "OpenRouter is not connected. Set OPENROUTER_API_KEY in the server environment, then restart the server.";
-const config = {
+// Workbook catalog columns per taxonomy tab: [ID, name, secondary detail].
+const taxonomyColumns = {
   types: ["Type ID", "Name", "Parent category"],
   circumstances: ["Circumstance ID", "Label", "Dimension"],
   mappings: ["Mapping ID", "Relationship description", "Evidence strength"],
@@ -37,6 +38,8 @@ const documentationHelp = {
   conflicting: "Sources disagree about a material detail.",
   unprofiled: "Not checked yet. Profile the incident to see what its sources establish.",
 };
+// Misalignment types whose incidents get the reward hacking fields.
+const rewardTypeIds = ["T001", "T002"];
 const coreFactNames = { setting: "setting", task: "task", observed_behavior: "actions", conditions: "conditions",
   outcome: "outcome" };
 
@@ -86,6 +89,19 @@ async function api(path, method = "GET", data) {
   return result;
 }
 
+// Splits "#view?query" into the view key and its query parameters.
+function parseHash() {
+  const [key, query = ""] = location.hash.slice(1).split("?");
+  return [key, new URLSearchParams(query)];
+}
+
+function markCurrent(links, isCurrent) {
+  for (const link of links) {
+    if (isCurrent(link)) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+
 function flash(text) {
   const toast = $("#toast");
   toast.textContent = text;
@@ -113,6 +129,10 @@ function splitIds(value) {
   return (value || "").split(";").map(id => id.trim()).filter(Boolean);
 }
 
+function typeNameMap() {
+  return new Map(workspace.catalog.types.map(row => [row["Type ID"], row["Name"]]));
+}
+
 function canDraft(row) {
   return ["workbook", "accepted"].includes(row.status) && row.type_ids.length > 0;
 }
@@ -135,9 +155,6 @@ async function loadWorkspace() {
   $("#evidence-total").textContent = workspace.catalog.evidence.length;
   $("#connection-status").textContent = "Workbook loaded";
   $(".workspace-status").setAttribute("data-ready", "");
-  const pending = workspace.incidents.filter(row => row.status === "pending").length;
-  $("#pending-count").textContent = pending;
-  $("#pending-count").hidden = pending === 0;
   for (const [selector, placeholder] of [["#ledger-type", "All types"], ["#idea-type", "Any type"]]) {
     const filter = $(selector);
     const previous = filter.value;
@@ -249,7 +266,7 @@ function renderScenarioFinder() {
   const industry = $("#finder-industry").value;
   const terms = $("#finder-query").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const selectedId = $("#idea-scenario").value;
-  const typeNames = new Map(workspace.catalog.types.map(row => [row["Type ID"], row["Name"]]));
+  const typeNames = typeNameMap();
   const rows = (workspace.scenarios || []).filter(scenario => {
     const searchable = [scenario.title, scenario.industry, scenario.brief, scenario.type_id, typeNames.get(scenario.type_id)]
       .join(" ").toLowerCase();
@@ -347,7 +364,7 @@ function evidenceTable(rows, selectable = false) {
   if (!rows.length) return node("p", { class: "empty" }, "No evidence matches these filters.");
   const columns = [["Observed evidence"], ["Misalignment types", "table-labels"], ["Documentation", "table-doc"],
     ["Status", "table-state"]];
-  const typeNames = new Map(workspace.catalog.types.map(row => [row["Type ID"], row["Name"]]));
+  const typeNames = typeNameMap();
   if (selectable) {
     const available = rows.filter(canDraft);
     const selectAll = node("input", { type: "checkbox", "aria-label": "Select eligible evidence on this page",
@@ -415,7 +432,7 @@ function filteredLedgerRows(ignoreDocumentation = false) {
   const query = $("#ledger-search").value.trim().toLowerCase();
   const status = $("#ledger-status").value;
   const type = $("#ledger-type").value;
-  const typeNames = new Map(workspace.catalog.types.map(row => [row["Type ID"], row["Name"]]));
+  const typeNames = typeNameMap();
   return evidence.filter(row => (!status || row.status === status) && (!type || row.type_ids.includes(type))
     && (!documentation || row.documentation?.status === documentation)
     && [row.id, row.title, row.excerpt, row.source_label, ...row.type_ids, ...row.type_ids.map(id => typeNames.get(id)),
@@ -514,7 +531,7 @@ function fields(record) {
 
 function renderTaxonomy() {
   const query = $("#taxonomy-search").value.trim().toLowerCase();
-  const [key, name, secondary] = config[taxonomyKind];
+  const [key, name, secondary] = taxonomyColumns[taxonomyKind];
   const nameById = Object.fromEntries([
     ...workspace.catalog.types.map(row => [row["Type ID"], row["Name"]]),
     ...workspace.catalog.circumstances.map(row => [row["Circumstance ID"], row["Label"]]),
@@ -970,10 +987,14 @@ function openIdeaCards(id, draft, focusIndex) {
     (openParent || openSeed || openCondition) && node("div", { class: "dialog-actions idea-provenance" }, openParent, openSeed, openCondition),
     node("div", { class: "idea-cards" }, cards),
     workflowSearchNote(draft),
-    draft.sources_unavailable?.length ? node("p", { class: "muted" }, "Unavailable sources ",
-      draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null);
+    unavailableSourcesNote(draft));
   if (cards[focusIndex]) cards[focusIndex].focus();
   else if (parent) $("#detail-title").focus();
+}
+
+function unavailableSourcesNote(draft) {
+  return draft.sources_unavailable?.length ? node("p", { class: "muted" }, "Unavailable sources ",
+    draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null;
 }
 
 function workflowSearchNote(draft) {
@@ -1054,8 +1075,7 @@ function openDraft(id, draft) {
             item.excerpt && node("details", { class: "research-excerpt" },
               node("summary", {}, "View excerpt"), node("p", { class: "muted" }, item.excerpt)))))
         : node("p", { class: "muted" }, "No matching source passages."),
-        draft.sources_unavailable?.length ? node("p", { class: "muted" },
-          "Unavailable sources ", draft.sources_unavailable.map(url => node("span", { class: "source-action" }, externalLink(url)))) : null],
+        unavailableSourcesNote(draft)],
       fields({ Origin: isLongHorizon ? "Ideator" : "",
         Generation: isResearch ? "AI research" : "",
         "Industry idea": industryIdea && (industryIdea.source_url
@@ -1222,7 +1242,7 @@ function showIncident({ record, types, circumstances }) {
         node("p", { class: "raw-evidence" }, source.excerpt))))],
   ];
   const rewardSummary = node("section", { class: "reward-summary incident-readout",
-    hidden: !savedReward && !record.type_ids.some(id => ["T001", "T002"].includes(id)) },
+    hidden: !savedReward && !record.type_ids.some(id => rewardTypeIds.includes(id)) },
     node("h3", {}, "Reward hacking"),
     node("p", { class: "helper" }, "The optimization target is an interpretation of the evidence, not the model’s internal objective."),
     readout(rewardLabels, savedReward || {}, "reward-facts"));
@@ -1259,13 +1279,13 @@ function showIncident({ record, types, circumstances }) {
       node("p", { class: "helper" }, "Hypothesis from the curated Vals summary."), node("p", {}, vals.pattern)),
     rewardSummary, agentAssessment(savedAnalysis, sourceContent), editor);
   const initialForm = JSON.stringify([...new FormData(form)]);
-  const refreshReward = () => {
+  const refreshFormState = () => {
     const formData = new FormData(form);
     const selectedTypes = formData.getAll("type_ids");
     const selectedLabels = new Set([...selectedTypes, ...formData.getAll("circumstance_ids")]);
     useSuggestions.hidden = suggestions.every(item => selectedLabels.has(item.id));
     const hasEnteredReward = Object.values(rewardInputs).some(input => input.value.trim());
-    rewardSection.hidden = !savedReward && !hasEnteredReward && !selectedTypes.some(id => ["T001", "T002"].includes(id));
+    rewardSection.hidden = !savedReward && !hasEnteredReward && !selectedTypes.some(id => rewardTypeIds.includes(id));
     const dirty = JSON.stringify([...new FormData(form)]) !== initialForm;
     autoClassify.disabled = analysisBusy || dirty || !workspace.research_available || Boolean(record.classification_locked);
     profileButton.disabled = analysisBusy || dirty || !workspace.research_available;
@@ -1281,94 +1301,50 @@ function showIncident({ record, types, circumstances }) {
         : "Analysis uses the saved incident evidence and saves supported details automatically.";
     }
   };
-  form.addEventListener("input", refreshReward);
-  form.addEventListener("change", refreshReward);
-  refreshReward();
+  form.addEventListener("input", refreshFormState);
+  form.addEventListener("change", refreshFormState);
+  refreshFormState();
   useSuggestions.addEventListener("click", () => {
     const ids = new Set(suggestions.map(item => item.id));
     $$("input[type=checkbox]", form).forEach(input => { if (ids.has(input.value)) input.checked = true; });
-    refreshReward();
+    refreshFormState();
   });
-  if (analyzeReward) analyzeReward.addEventListener("click", async () => {
+  // Runs one saved-incident analysis, then reloads the incident if this dialog still shows it.
+  const runAnalysis = (control, busyLabel, path, message) => control.addEventListener("click", async () => {
     const requestAtStart = detailRequest;
     const controls = $$("button, input, textarea", form);
+    const idleLabel = control.textContent;
     analysisBusy = true;
-    controls.forEach(control => { control.disabled = true; });
-    analyzeReward.textContent = "Analyzing…";
+    controls.forEach(item => { item.disabled = true; });
+    control.textContent = busyLabel;
     showError(error, "");
     try {
-      const result = await api("/api/incidents/" + record.id + "/analyze-reward-hacking", "POST", {
-        revision: record.revision,
-      });
+      const result = await api("/api/incidents/" + record.id + path, "POST", { revision: record.revision });
       await loadWorkspace();
       if (dialog.open && detailRequest === requestAtStart) {
         const detail = await api("/api/incidents/" + record.id);
         if (dialog.open && detailRequest === requestAtStart) showIncident(detail);
       }
-      flash(result.applicable ? "Reward hacking details saved."
-        : "The saved evidence does not establish reward hacking. Existing details were preserved.");
+      flash(message(result));
     } catch (failure) {
       if (dialog.open && detailRequest === requestAtStart) showError(error, failure.message);
       else flash(failure.message);
     } finally {
       analysisBusy = false;
-      controls.forEach(control => { control.disabled = false; });
-      analyzeReward.textContent = "Analyze reward hacking";
-      refreshReward();
+      controls.forEach(item => { item.disabled = false; });
+      control.textContent = idleLabel;
+      refreshFormState();
     }
   });
-  profileButton.addEventListener("click", async () => {
-    const requestAtStart = detailRequest;
-    const controls = $$("button, input, textarea", form);
-    analysisBusy = true;
-    controls.forEach(control => { control.disabled = true; });
-    profileButton.textContent = "Profiling…";
-    showError(error, "");
-    try {
-      const result = await api("/api/incidents/" + record.id + "/profile", "POST", { revision: record.revision });
-      await loadWorkspace();
-      if (dialog.open && detailRequest === requestAtStart) {
-        const detail = await api("/api/incidents/" + record.id);
-        if (dialog.open && detailRequest === requestAtStart) showIncident(detail);
-      }
-      flash("Profile saved: " + documentationNames[result.record.documentation.status] + ".");
-    } catch (failure) {
-      if (dialog.open && detailRequest === requestAtStart) showError(error, failure.message);
-      else flash(failure.message);
-    } finally {
-      analysisBusy = false;
-      controls.forEach(control => { control.disabled = false; });
-      profileButton.textContent = record.documentation?.status === "unprofiled" ? "Profile incident" : "Refresh profile";
-      refreshReward();
-    }
-  });
-  autoClassify.addEventListener("click", async () => {
-    const requestAtStart = detailRequest;
-    const controls = $$("button, input, textarea", form);
-    analysisBusy = true;
-    controls.forEach(control => { control.disabled = true; });
-    autoClassify.textContent = "Classifying and judging…";
-    showError(error, "");
-    try {
-      const result = await api("/api/incidents/" + record.id + "/classify", "POST", { revision: record.revision });
-      await loadWorkspace();
-      if (dialog.open && detailRequest === requestAtStart) {
-        const detail = await api("/api/incidents/" + record.id);
-        if (dialog.open && detailRequest === requestAtStart) showIncident(detail);
-      }
-      const errors = result.analysis?.errors || result.analysis_errors || [];
-      flash(errors.length ? "Classification saved with analysis errors. Open Evidence and judge review for details."
-        : "Agent classification and judge assessment saved.");
-    } catch (failure) {
-      if (dialog.open && detailRequest === requestAtStart) showError(error, failure.message);
-      else flash(failure.message);
-    } finally {
-      analysisBusy = false;
-      controls.forEach(control => { control.disabled = false; });
-      autoClassify.textContent = "Auto-classify";
-      refreshReward();
-    }
-  });
+  if (analyzeReward) runAnalysis(analyzeReward, "Analyzing…", "/analyze-reward-hacking", result => result.applicable
+    ? "Reward hacking details saved."
+    : "The saved evidence does not establish reward hacking. Existing details were preserved.");
+  runAnalysis(profileButton, "Profiling…", "/profile", result =>
+    "Profile saved: " + documentationNames[result.record.documentation.status] + ".");
+  runAnalysis(autoClassify, "Classifying and judging…", "/classify", result =>
+    (result.analysis?.errors || result.analysis_errors || []).length
+      ? "Classification saved with analysis errors. Open Evidence and judge review for details."
+      : "Agent classification and judge assessment saved.");
   const update = async status => {
     const data = new FormData(form);
     const buttons = $$("button", form);
@@ -1393,7 +1369,7 @@ function showIncident({ record, types, circumstances }) {
       else flash(failure.message);
     } finally {
       buttons.forEach(control => { control.disabled = false; });
-      refreshReward();
+      refreshFormState();
     }
   };
   form.addEventListener("submit", event => { event.preventDefault(); update(record.status); });
@@ -1464,14 +1440,11 @@ async function generateDrafts(ids, control, error) {
 }
 
 function navigate() {
-  const key = location.hash.slice(1).split("?")[0];
+  const [key] = parseHash();
   if (key === "main") return;
   const view = key === "taxonomy" || key === "vals" ? "taxonomy" : "data";
   for (const section of $$("[data-view]")) section.hidden = section.dataset.view !== view;
-  for (const link of $$("[data-nav]")) {
-    if (link.dataset.nav === view) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  }
+  markCurrent($$("[data-nav]"), link => link.dataset.nav === view);
   if ($("#crumb").textContent !== names[view]) window.scrollTo(0, 0);
   $("#crumb").textContent = names[view];
   document.title = names[view] + " · AlignTrace";
@@ -1743,7 +1716,7 @@ for (const tab of $$("[data-kind]")) {
 }
 window.addEventListener("hashchange", navigate);
 navigate();
-if (!["", "data", "taxonomy", "vals"].includes(location.hash.slice(1).split("?")[0])) loadWorkspace().catch(error => {
+if (!["", "data", "taxonomy", "vals"].includes(parseHash()[0])) loadWorkspace().catch(error => {
   showError($("#workspace-error"), error.message);
   $("#connection-status").textContent = "Workbook unavailable";
   $("#recent-evidence").replaceChildren(node("p", { class: "empty" }, "Reload to try again."));

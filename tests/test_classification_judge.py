@@ -5,6 +5,7 @@ import json
 import unittest
 from unittest.mock import patch
 
+from helpers import message_response as response
 from research import classification_judge as judge
 from research.errors import ResearchError
 
@@ -22,10 +23,6 @@ CRITIQUE = {
                   "source_id": "context", "quote": "It could modify the grading script."}],
     "recipe_recommendations": ["Check whether evaluator access supports a circumstance label."],
 }
-
-
-def response(data):
-    return {"output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(data)}]}]}
 
 
 class ClassificationJudgeTest(unittest.TestCase):

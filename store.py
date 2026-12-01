@@ -85,11 +85,15 @@ def init():
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
         db.execute("BEGIN IMMEDIATE")
-        if not any(row["name"] == "case_specific" for row in db.execute("PRAGMA table_info(incident_sources)")):
+        if not has_column(db, "incident_sources", "case_specific"):
             db.execute("ALTER TABLE incident_sources ADD COLUMN case_specific INTEGER NOT NULL DEFAULT 0")
-        if not any(row["name"] == "classification_source" for row in db.execute("PRAGMA table_info(incidents)")):
+        if not has_column(db, "incidents", "classification_source"):
             db.execute("ALTER TABLE incidents ADD COLUMN classification_source TEXT NOT NULL DEFAULT 'legacy'")
         backfill_suggested_labels(db)
+
+
+def has_column(db, table, column):
+    return any(row["name"] == column for row in db.execute(f"PRAGMA table_info({table})"))
 
 
 def suggested_labels(catalog, suggestions):
@@ -97,32 +101,42 @@ def suggested_labels(catalog, suggestions):
     if not isinstance(suggestions, dict):
         return ([], [])
     result = []
-    for collection, id_field in (('types', 'Type ID'), ('circumstances', 'Circumstance ID')):
+    for collection, id_field in (("types", "Type ID"), ("circumstances", "Circumstance ID")):
         valid = {row[id_field] for row in catalog.get(collection, [])}
         candidates = suggestions.get(collection, [])
         if not isinstance(candidates, list):
             candidates = []
         result.append(list(dict.fromkeys(
-            item['id'] for item in candidates
-            if isinstance(item, dict) and isinstance(item.get('id'), str) and item['id'] in valid
+            item["id"] for item in candidates
+            if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"] in valid
         )))
     return tuple(result)
+
+
+def unlabeled_intake(row):
+    """True for pending intake that nobody has reviewed or labelled yet."""
+    return (row["status"] == "pending" and row["revision"] == 0
+            and not json.loads(row["type_ids"]) and not json.loads(row["circumstance_ids"]))
+
+
+def apply_suggested_labels(db, row, catalog):
+    """Label an incident from its stored suggestions without changing its revision."""
+    types, circumstances = suggested_labels(catalog, json.loads(row["suggestions"]))
+    if types or circumstances:
+        db.execute("UPDATE incidents SET type_ids=?, circumstance_ids=? WHERE id=?",
+                   (json.dumps(types), json.dumps(circumstances), row["id"]))
 
 
 def backfill_suggested_labels(db):
     """Classify untouched legacy intake without changing review decisions or revisions."""
     catalogs = {}
-    rows = db.execute("SELECT * FROM incidents WHERE status='pending' AND revision=0").fetchall()
-    for row in rows:
-        if json.loads(row['type_ids']) != [] or json.loads(row['circumstance_ids']) != []:
+    for row in db.execute("SELECT * FROM incidents WHERE status='pending' AND revision=0").fetchall():
+        if not unlabeled_intake(row):
             continue
-        version = row['catalog_version']
+        version = row["catalog_version"]
         if version not in catalogs:
             catalogs[version] = catalog_at(db, version)
-        types, circumstances = suggested_labels(catalogs[version], json.loads(row['suggestions']))
-        if types or circumstances:
-            db.execute("UPDATE incidents SET type_ids=?, circumstance_ids=? WHERE id=?",
-                       (json.dumps(types), json.dumps(circumstances), row['id']))
+        apply_suggested_labels(db, row, catalogs[version])
 
 
 def install(db, catalog):

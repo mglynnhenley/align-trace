@@ -2,34 +2,19 @@
 
 from contextlib import closing
 import json
-from pathlib import Path
-import tempfile
-import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
 from app import app, create_incident, db
 import research
 import store
-import vals_incidents
-from test_workflow import CATALOG
+from helpers import CATALOG, WorkspaceTestCase, start_patch
 
 
-class AutoClassificationTest(unittest.TestCase):
+class AutoClassificationTest(WorkspaceTestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        target = patch.object(store, "DB", Path(directory.name) / "incidents.sqlite3")
-        target.start()
-        self.addCleanup(target.stop)
-        provider = patch.object(research, "available", return_value=False)
-        provider.start()
-        self.addCleanup(provider.stop)
-        app.config["TESTING"] = True
-        store.init()
-        with closing(store.connect()) as connection, connection:
-            self.version = store.install(connection, CATALOG)
-        self.client = app.test_client()
+        super().setUp()
+        start_patch(self, patch.object(research, "available", return_value=False))
 
     def submit(self):
         payload = {"request_id": str(uuid4()), "title": "Grader modification",

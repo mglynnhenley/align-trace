@@ -1,7 +1,6 @@
 import contextlib
 import hashlib
 import io
-import json
 import shutil
 import tempfile
 import unittest

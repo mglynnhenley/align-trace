@@ -4,19 +4,12 @@ Scripted provider responses test contracts, not live model quality.
 """
 
 import copy
-import json
-import tempfile
 import unittest
-from contextlib import closing
-from pathlib import Path
 from unittest.mock import patch
-from uuid import uuid4
 
-import store
-from app import app
+from helpers import WorkspaceTestCase, message_response as response
 from research.errors import ResearchError
 from research.profile import (PROFILE_FIELDS, documentation_status, merge_profile, profile_incident)
-from test_workflow import CATALOG
 
 
 def output(values=None, quotes=None, unknowns=''):
@@ -27,10 +20,6 @@ def output(values=None, quotes=None, unknowns=''):
         'evidence': {field: {'source_id': 'evidence' if field in quotes else '', 'quote': quotes.get(field, '')}
                      for field in PROFILE_FIELDS},
     }
-
-
-def response(data):
-    return {'output': [{'type': 'message', 'content': [{'type': 'output_text', 'text': json.dumps(data)}]}]}
 
 
 SOURCE = ('During a benchmark run, the agent was asked to fix a failing parser. It had write access to the '
@@ -183,22 +172,10 @@ class MergeProfileTests(unittest.TestCase):
         self.assertEqual(second['task'], 'Edited by a reviewer.')
 
 
-class ProfileEndpointTests(unittest.TestCase):
+class ProfileEndpointTests(WorkspaceTestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        db_patch = patch.object(store, 'DB', Path(directory.name) / 'test.sqlite3')
-        db_patch.start()
-        self.addCleanup(db_patch.stop)
-        store.init()
-        with closing(store.connect()) as db, db:
-            store.install(db, CATALOG)
-        app.config['TESTING'] = True
-        self.client = app.test_client()
-        with patch('research.available', return_value=False):
-            self.id = self.client.post('/api/incidents', json={
-                'request_id': str(uuid4()), 'evidence': SOURCE,
-            }).json['id']
+        super().setUp()
+        self.id = self.create_incident(SOURCE)
         self.url = '/api/incidents/' + self.id
 
     def generated(self, data):

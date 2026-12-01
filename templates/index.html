@@ -19,7 +19,6 @@
   <symbol viewBox="0 0 24 24" id="i-flask"><path d="M9 3h6m-5 0v6l-5 8a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-8V3M8 14h8"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-idea"><path d="M9 18h6m-5 3h4M9 15v-1c0-1.5-3-2.7-3-6a6 6 0 0 1 12 0c0 3.3-3 4.5-3 6v1m-6 0h6"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-arrow"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
-  <symbol viewBox="0 0 24 24" id="i-external"><path d="M13 5h6v6m0-6-8 8m-1-8H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-plus"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-file"><path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9Zm0 0v6h6"/> <path d="M8 13h8m-8 4h6"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-refresh"><path d="M20 10a8 8 0 0 0-14-4L4 8m0-5v5h5m-5 6a8 8 0 0 0 14 4l2-2m0 5v-5h-5"/></symbol>
@@ -271,8 +270,8 @@
           <div class="catalog-meta" id="alignment-count" role="status"></div>
           <div id="alignment-results"><p class="empty">Loading definitions…</p></div>
         </section>
-<div id="taxonomy-evidence-view" hidden>        <p class="alignment-context" id="vals-meta">Loading the preloaded case collection…</p>
-
+        <div id="taxonomy-evidence-view" hidden>
+        <p class="alignment-context" id="vals-meta">Loading the preloaded case collection…</p>
         <section class="panel" aria-label="Supporting incident evidence">
           <div class="toolbar alignment-filters">
             <label class="search"><input type="search" id="vals-search" placeholder="Search incidents, behaviours, or evidence" aria-label="Search supporting evidence"></label>
@@ -283,7 +282,7 @@
           <div class="catalog-meta" id="vals-count" role="status"></div>
           <div id="vals-results"><p class="empty">Loading incidents…</p></div>
         </section>
-</div>
+        </div>
         <section id="taxonomy-proposals-view" class="panel" hidden><div id="taxonomy-proposals"><p class="empty">Loading proposed changes…</p></div></section>
         <details class="alignment-guide"><summary>How to annotate an incident</summary><ol id="alignment-rules"></ol><p>Action stage is separate from outcome. A prohibited action can be completed even when the task fails. Preserve simulation, source uncertainty and the actor involved.</p></details>
         <details class="alignment-guide"><summary>Conditions, safeguards and impacts</summary><p>These describe the setting and consequences, not additional behaviour labels. A condition’s presence does not establish causation.</p><div id="alignment-facets"></div></details>

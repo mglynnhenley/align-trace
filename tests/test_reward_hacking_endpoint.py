@@ -1,30 +1,16 @@
-import tempfile
 import unittest
 from contextlib import closing
-from pathlib import Path
 from unittest.mock import patch
-from uuid import uuid4
 
 import store
-from app import app
-from test_workflow import CATALOG
+from helpers import WorkspaceTestCase, message_response as response
+from test_reward_hacking_analysis import output
 
 
-class RewardHackingEndpointTest(unittest.TestCase):
+class RewardHackingEndpointTest(WorkspaceTestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        db_patch = patch.object(store, "DB", Path(directory.name) / "test.sqlite3")
-        db_patch.start()
-        self.addCleanup(db_patch.stop)
-        app.config["TESTING"] = True
-        store.init()
-        with closing(store.connect()) as db, db:
-            store.install(db, CATALOG)
-        self.client = app.test_client()
-        self.id = self.client.post("/api/incidents", json={
-            "request_id": str(uuid4()), "evidence": "The agent edited the grader; the attempt failed.",
-        }).json["id"]
+        super().setUp()
+        self.id = self.create_incident("The agent edited the grader; the attempt failed.")
         self.url = "/api/incidents/" + self.id
 
     def analyze(self, revision=0):
@@ -65,8 +51,6 @@ class RewardHackingEndpointTest(unittest.TestCase):
         self.assertEqual(response.json["record"]["revision"], 1)
 
     def test_provider_output_is_validated_before_saving(self):
-        from test_reward_hacking_analysis import output, response
-
         quote = "the attempt failed"
         supported = output({"outcome": "The attempt failed."}, {"outcome": quote})
         with patch("research.available", return_value=True), patch(

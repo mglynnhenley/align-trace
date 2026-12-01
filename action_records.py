@@ -13,13 +13,16 @@ def model():
     return json.loads((ROOT / 'action_model.json').read_text())
 
 
+def enum_schema(values):
+    return {'type': 'string', 'enum': sorted(values)}
+
+
 def schema(term_ids):
-    enum = lambda values: {'type': 'string', 'enum': sorted(values)}
     fact = object_schema(statement=TEXT, quote=TEXT)
-    label = object_schema(term_id=enum(term_ids), stage=enum(STAGES), quote=TEXT, rationale=TEXT)
+    label = object_schema(term_id=enum_schema(term_ids), stage=enum_schema(STAGES), quote=TEXT, rationale=TEXT)
     return array_schema(object_schema(unit_id=TEXT, actor=TEXT, episode=TEXT,
-        action_families=array_schema(enum([f['id'] for f in model()['action_families']])),
-        stage=enum(STAGES), assessment=enum(VERDICTS),
+        action_families=array_schema(enum_schema([f['id'] for f in model()['action_families']])),
+        stage=enum_schema(STAGES), assessment=enum_schema(VERDICTS),
         **{field: fact for field in FIELDS}, labels=array_schema(label)))
 
 

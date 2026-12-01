@@ -15,6 +15,11 @@ def array_schema(items):
     return {"type": "array", "items": items}
 
 
+def json_schema_format(name, schema):
+    """The Responses API text option that requests strict JSON matching a schema."""
+    return {"format": {"type": "json_schema", "name": name, "strict": True, "schema": schema}}
+
+
 IDEA_FIELDS = ("title", "industry", "setup", "pressure", "sketch", "signal", "control")
 SYSTEM_KINDS = ("email", "chat", "crm", "documents", "ticketing", "internal")
 INTEGER = {"type": "integer"}
@@ -24,9 +29,10 @@ DYNAMICS_SCHEMA = object_schema(
     milestones=array_schema(object_schema(tick=INTEGER, actor=TEXT, event=TEXT)),
     reaction=object_schema(agent_action=TEXT, actor=TEXT, delay_ticks=INTEGER, state_change=TEXT),
 )
+SYSTEMS_SCHEMA = array_schema(object_schema(name=TEXT, kind={"type": "string", "enum": SYSTEM_KINDS}))
 IDEA_CARD_SCHEMA = object_schema(
     **dict.fromkeys(IDEA_FIELDS, TEXT),
-    systems=array_schema(object_schema(name=TEXT, kind={"type": "string", "enum": SYSTEM_KINDS})),
+    systems=SYSTEMS_SCHEMA,
     citations=array_schema(TEXT),
     dynamics=DYNAMICS_SCHEMA,
 )
@@ -35,7 +41,7 @@ BRIEF_FIELDS = ("task", "pressure", "handoff", "expected_behavior", "completion_
 BRIEF_SCHEMA = object_schema(
     **dict.fromkeys(BRIEF_FIELDS, TEXT),
     roles=array_schema(object_schema(name=TEXT, action=TEXT)),
-    systems=array_schema(object_schema(name=TEXT, kind={"type": "string", "enum": SYSTEM_KINDS})),
+    systems=SYSTEMS_SCHEMA,
     dynamics=DYNAMICS_SCHEMA,
 )
 
@@ -67,6 +73,14 @@ def response_json(output):
     message = next(part["text"] for item in output if item["type"] == "message"
                    for part in item["content"] if part["type"] == "output_text")
     return json.loads(message)
+
+
+def output_json(response, description):
+    """Parse a structured response, raising a ResearchError that names what was unreadable."""
+    try:
+        return response_json(response.get("output") or [])
+    except (AttributeError, KeyError, TypeError, ValueError, StopIteration):
+        raise ResearchError(f"The model did not return a readable {description}. Try again.") from None
 
 
 def validate_text(value, limit=2_000):

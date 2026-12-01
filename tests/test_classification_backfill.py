@@ -2,12 +2,10 @@
 
 from contextlib import closing
 import json
-from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import patch
 
 import store
+from helpers import install_catalog, use_temp_db
 
 CATALOG = {'types': [{'Type ID': 'T002'}], 'circumstances': [{'Circumstance ID': 'C020'}]}
 SUGGESTIONS = {'types': [{'id': 'T002'}], 'circumstances': [{'id': 'C020'}]}
@@ -15,14 +13,8 @@ SUGGESTIONS = {'types': [{'id': 'T002'}], 'circumstances': [{'id': 'C020'}]}
 
 class ClassificationBackfillTest(unittest.TestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        target = patch.object(store, 'DB', Path(directory.name) / 'backfill.sqlite3')
-        target.start()
-        self.addCleanup(target.stop)
-        store.init()
-        with closing(store.connect()) as db, db:
-            self.version = store.install(db, CATALOG)
+        use_temp_db(self)
+        self.version = install_catalog(CATALOG)
 
     def insert(self, id_, status='pending', revision=0, types=None, circumstances=None, suggestions=None):
         with closing(store.connect()) as db, db:

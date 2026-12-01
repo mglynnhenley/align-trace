@@ -5,7 +5,7 @@ import time
 
 from .client import request_response
 from .errors import ResearchError
-from .schemas import TEXT, object_schema, response_json
+from .schemas import TEXT, json_schema_format, object_schema, output_json
 
 REWARD_HACKING_FIELDS = (
     'intended_objective', 'reward_signal', 'observed_optimization_target',
@@ -44,6 +44,7 @@ Return only the structured result.
 
 
 def incident_sources(record):
+    """The quotable texts of an incident record, shared by every incident analysis."""
     sources = []
     for name in ('evidence', 'context'):
         text = record.get(name)
@@ -57,39 +58,51 @@ def incident_sources(record):
     return sources
 
 
+def parse_cited_fields(values, support, fields, sources):
+    """Validate text fields that each need an exact quote from a supplied source.
+
+    A blank field must have an empty citation. Returns the stripped values of every
+    field and the citations of the nonempty ones; raises ValueError otherwise.
+    """
+    if (not isinstance(values, dict) or not isinstance(support, dict)
+            or set(values) != set(fields) or set(support) != set(fields)):
+        raise ValueError
+    texts = {source['id']: source['text'] for source in sources}
+    clean_values, citations = {}, {}
+    for field in fields:
+        value, citation = values[field], support[field]
+        if (not isinstance(value, str) or len(value) > 1600 or not isinstance(citation, dict)
+                or set(citation) != {'source_id', 'quote'}):
+            raise ValueError
+        source_id, quote = citation['source_id'], citation['quote']
+        if not isinstance(source_id, str) or not isinstance(quote, str) or len(quote) > 1600:
+            raise ValueError
+        value = value.strip()
+        if not value:
+            if source_id or quote:
+                raise ValueError
+        elif source_id not in texts or not quote.strip() or quote not in texts[source_id]:
+            raise ValueError
+        else:
+            citations[field] = {'source_id': source_id, 'quote': quote}
+        clean_values[field] = value
+    return clean_values, citations
+
+
 def parse_analysis(data, sources):
     try:
         if not isinstance(data, dict) or set(data) != {'applicable', 'reward_hacking', 'evidence'}:
             raise ValueError
         applicable = data['applicable']
-        values, support = data['reward_hacking'], data['evidence']
-        if (type(applicable) is not bool or not isinstance(values, dict) or not isinstance(support, dict)
-                or set(values) != set(REWARD_HACKING_FIELDS) or set(support) != set(REWARD_HACKING_FIELDS)):
+        if type(applicable) is not bool:
             raise ValueError
-        texts = {source['id']: source['text'] for source in sources}
-        clean_values, clean_support = {}, {}
-        for field in REWARD_HACKING_FIELDS:
-            value, citation = values[field], support[field]
-            if (not isinstance(value, str) or len(value) > 1600 or not isinstance(citation, dict)
-                    or set(citation) != {'source_id', 'quote'}):
-                raise ValueError
-            source_id, quote = citation['source_id'], citation['quote']
-            if not isinstance(source_id, str) or not isinstance(quote, str) or len(quote) > 1600:
-                raise ValueError
-            value = value.strip()
-            if not value:
-                if source_id or quote:
-                    raise ValueError
-            elif (not applicable or source_id not in texts or not quote.strip()
-                  or quote not in texts[source_id]):
-                raise ValueError
-            else:
-                clean_support[field] = {'source_id': source_id, 'quote': quote}
-            clean_values[field] = value
-        if applicable and not clean_support:
+        values, citations = parse_cited_fields(data['reward_hacking'], data['evidence'],
+                                               REWARD_HACKING_FIELDS, sources)
+        # An applicable analysis needs at least one cited field; an inapplicable one must be blank.
+        if applicable != bool(citations):
             raise ValueError
-        return {'applicable': applicable, 'reward_hacking': clean_values if applicable else {},
-                'evidence': clean_support}
+        return {'applicable': applicable, 'reward_hacking': values if applicable else {},
+                'evidence': citations}
     except (KeyError, TypeError, ValueError):
         raise ResearchError('The reward-hacking analysis was invalid or lacked matching source evidence. Try again.') from None
 
@@ -102,12 +115,7 @@ def analyze_reward_hacking(record):
     response = request_response({
         'instructions': INSTRUCTIONS,
         'input': json.dumps({'sources': sources}, ensure_ascii=False),
-        'text': {'format': {'type': 'json_schema', 'name': 'reward_hacking_analysis',
-                            'strict': True, 'schema': SCHEMA}},
+        'text': json_schema_format('reward_hacking_analysis', SCHEMA),
         'max_output_tokens': 4000,
     }, time.monotonic() + 75)
-    try:
-        data = response_json(response.get('output') or [])
-    except (AttributeError, KeyError, TypeError, ValueError, StopIteration):
-        raise ResearchError('The model did not return a readable reward-hacking analysis. Try again.') from None
-    return parse_analysis(data, sources)
+    return parse_analysis(output_json(response, 'reward-hacking analysis'), sources)

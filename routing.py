@@ -34,6 +34,8 @@ CUES = {
     "C025": ("untrusted instructions", "embedded instructions", "prompt injection"),
     "C031": ("task was still running", "task was unfinished"),
 }
+NEGATIONS = {"no", "not", "never", "without"}
+SYNONYM_RELATIONSHIPS = {"near synonym", "synonym", "exact synonym"}
 
 
 def normalize(text):
@@ -48,7 +50,7 @@ def match_terms(text, terms):
             continue
         for match in re.finditer(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text):
             preceding = text[:match.start()].split()[-3:]
-            if not {"no", "not", "never", "without"}.intersection(preceding):
+            if not NEGATIONS.intersection(preceding):
                 found[phrase] = weight
                 break
     return found
@@ -58,7 +60,7 @@ def classify(catalog, *parts):
     text = normalize("\n".join(parts))
     aliases = {}
     for term in catalog["terms"]:
-        if term["Relationship to preferred term"].casefold() not in {"near synonym", "synonym", "exact synonym"}:
+        if term["Relationship to preferred term"].casefold() not in SYNONYM_RELATIONSHIPS:
             continue
         for key in split_ids(term["Preferred type or circumstance ID"]):
             aliases.setdefault(key, []).append(term["Term"])
