@@ -1,0 +1,38 @@
+{
+  "provider_reported_cost_usd": 1.709644,
+  "note": "Sum of recorded provider usage.cost values, including incomplete/filtered responses and review; excludes replay and carried abstentions. Not an invoice.",
+  "cassettes": {
+    "holdout-cassette.jsonl": {
+      "recorded_responses": 6,
+      "reported_cost_usd": 0.186092
+    },
+    "review-cassette.jsonl": {
+      "recorded_responses": 1,
+      "reported_cost_usd": 0.153124
+    },
+    "review2-cassette.jsonl": {
+      "recorded_responses": 1,
+      "reported_cost_usd": 0.109676
+    },
+    "round1-cassette.jsonl": {
+      "recorded_responses": 10,
+      "reported_cost_usd": 0.306276
+    },
+    "round2-cassette.jsonl": {
+      "recorded_responses": 10,
+      "reported_cost_usd": 0.21932
+    },
+    "round3-cassette.jsonl": {
+      "recorded_responses": 8,
+      "reported_cost_usd": 0.243392
+    },
+    "round4-cassette.jsonl": {
+      "recorded_responses": 8,
+      "reported_cost_usd": 0.244012
+    },
+    "round5-cassette.jsonl": {
+      "recorded_responses": 8,
+      "reported_cost_usd": 0.247752
+    }
+  }
+}

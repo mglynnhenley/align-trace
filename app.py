@@ -18,14 +18,21 @@ import extract
 import ideator
 import incident_discovery
 import research
+from research.incidents import REWARD_HACKING_FIELDS, analyze_reward_hacking as analyze_reward_hacking_record
+from research.classification import classify_incident
+from research.classification_judge import judge_classification
+from research.profile import documentation_status, merge_profile, profile_incident
 import routing
 import store
 import vals_incidents
 import workbook
+import alignment_taxonomy
+import taxonomy_sources
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 160 * 1024
-INCIDENT_FACT_FIELDS = ("setting", "task", "expected_behavior", "observed_behavior", "outcome", "unknowns")
+INCIDENT_FACT_FIELDS = ("setting", "task", "expected_behavior", "observed_behavior", "conditions", "outcome",
+                        "unknowns", "conflicts")
 
 
 def db():
@@ -118,10 +125,25 @@ def get_incident(incident_id):
     )]
     facts = db().execute("SELECT data FROM incident_review_facts WHERE incident_id=?", (incident_id,)).fetchone()
     record["facts"] = json.loads(facts["data"]) if facts else {}
+    record["documentation"] = documentation_status(record["facts"])
     report = vals_incidents.for_submission(row["source_url"], row["request_id"])
     if report:
         record["vals_incident"] = report
+    record["classification_locked"] = classification_locked(record)
+    analysis = db().execute(
+        "SELECT * FROM incident_classifications WHERE incident_id=? ORDER BY id DESC LIMIT 1", (incident_id,),
+    ).fetchone()
+    if analysis:
+        record["classification_analysis"] = {
+            **json.loads(analysis["data"]), "id": analysis["id"],
+            "stale": analysis["result_revision"] != record["revision"],
+        }
     return record
+
+
+def classification_locked(record):
+    return (record["status"] != "pending" or record["classification_source"] == "human"
+            or (record["classification_source"] == "legacy" and record["revision"] > 0))
 
 
 @app.get("/")
@@ -136,9 +158,10 @@ def workspace():
         catalog, version, synced = store.current(db())
         rows = db().execute(
             """SELECT id, title, type_ids, circumstance_ids, status, created_at, catalog_version,
-                      request_id, source_url, (SELECT publisher FROM incident_sources
+                      request_id, source_url, revision, classification_source, (SELECT publisher FROM incident_sources
                           WHERE incident_id=incidents.id ORDER BY rowid LIMIT 1) AS source_label,
-                      substr(evidence, 1, 240) AS excerpt
+                      substr(evidence, 1, 240) AS excerpt,
+                      (SELECT data FROM incident_review_facts WHERE incident_id=incidents.id) AS facts
                FROM incidents ORDER BY created_at DESC, rowid DESC"""
         ).fetchall()
         drafts = db().execute(
@@ -150,7 +173,10 @@ def workspace():
     incidents = []
     for row in rows:
         item = store.decode(row, ("type_ids", "circumstance_ids"))
+        item["classification_locked"] = classification_locked(item)
+        item["documentation"] = documentation_status(json.loads(item.pop("facts") or "{}"))
         item.pop("source_url")
+        item["alignment_case_id"] = alignment_taxonomy.case_id(row["source_url"])
         report = vals_incidents.for_submission(row["source_url"], row["request_id"])
         if report:
             item["source_label"] = "Vals AI"
@@ -161,6 +187,51 @@ def workspace():
                    industry_ideas=[dict(row) for row in ideas],
                    incidents=incidents, conditions=conditions,
                    drafts=[store.decode(row, ("data",)) for row in drafts])
+
+
+@app.get("/api/alignment-taxonomy")
+def alignment_taxonomy_snapshot():
+    return jsonify(taxonomy_sources.current_snapshot())
+
+
+@app.post("/api/taxonomy-sources")
+def add_taxonomy_source():
+    data = payload()
+    evidence = text_field(data, "evidence", 30_000, required=True)
+    title = text_field(data, "title", 160, required=True)
+    url = text_field(data, "source_url", 2048)
+    if url and not valid_url(url):
+        abort(400, description="Enter an HTTP or HTTPS source URL.")
+    return jsonify(taxonomy_sources.save(title, evidence, url)), 201
+
+
+@app.post("/api/taxonomy-sources/<source_id>/analyze")
+def analyze_taxonomy_source(source_id):
+    try:
+        return jsonify(taxonomy_sources.generate(source_id))
+    except ValueError as error:
+        abort(404, description=str(error))
+    except research.errors.ResearchError as error:
+        abort(409, description=str(error))
+
+
+@app.post("/api/taxonomy-sources/preview")
+def preview_taxonomy_source():
+    from bs4 import BeautifulSoup
+    url = text_field(payload(), "url", 2048, required=True)
+    try:
+        url, html = extract.fetch(extract.normalize_url(url))
+        soup = BeautifulSoup(html, 'html.parser')
+        title = soup.title.get_text(' ', strip=True) if soup.title else url
+        body = soup.find('article') or soup.find('main') or soup
+        for el in body(['script','style','nav','footer','header']):
+            el.decompose()
+        text = body.get_text('\n', strip=True)
+        return jsonify(title=title[:160], source_url=url, evidence=text[:30000], truncated=len(text)>30000)
+    except ValueError as error:
+        abort(422, description=str(error))
+    except (OSError, UpstreamError):
+        abort(502, description="Could not read that public page. Paste its text instead.")
 
 
 def can_mine_incident(incident):
@@ -242,18 +313,28 @@ def sync():
 
 
 def create_incident(request_id, title, evidence, source, context, catalog, version, routing_text, *, suggestions=None):
-    existing = db().execute("SELECT id FROM incidents WHERE request_id=?", (request_id,)).fetchone()
+    existing = db().execute("SELECT * FROM incidents WHERE request_id=?", (request_id,)).fetchone()
     if existing:
+        if (existing["status"] == "pending" and existing["revision"] == 0
+                and not json.loads(existing["type_ids"]) and not json.loads(existing["circumstance_ids"])):
+            types, circumstances = store.suggested_labels(
+                store.catalog_at(db(), existing["catalog_version"]), json.loads(existing["suggestions"]),
+            )
+            db().execute("UPDATE incidents SET type_ids=?, circumstance_ids=? WHERE id=?",
+                         (json.dumps(types), json.dumps(circumstances), existing["id"]))
         return existing["id"], False
+    classification_source = "curated" if suggestions is not None else "rules"
     if suggestions is None:
         suggestions = routing.classify(catalog, *routing_text)
+    types, circumstances = store.suggested_labels(catalog, suggestions)
     incident_id = "AT-" + uuid4().hex[:12].upper()
     timestamp = workbook.now()
     db().execute(
         """INSERT INTO incidents (id, request_id, title, evidence, source_url, context, suggestions,
-                                  catalog_version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                  catalog_version, created_at, updated_at, type_ids, circumstance_ids, classification_source)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (incident_id, request_id, title, evidence, source, context, json.dumps(suggestions),
-         version, timestamp, timestamp),
+         version, timestamp, timestamp, json.dumps(types), json.dumps(circumstances), classification_source),
     )
     return incident_id, True
 
@@ -277,7 +358,8 @@ def submit():
         incident_id, created = create_incident(
             request_id, title, evidence, source, context, catalog, version, (title, evidence, context)
         )
-    return jsonify(id=incident_id), 201 if created else 200
+    errors = auto_analyze_reward_incidents([incident_id] if created else [])
+    return jsonify(id=incident_id, **({"analysis_errors": errors} if errors else {})), 201 if created else 200
 
 
 @app.post("/api/extract")
@@ -318,7 +400,7 @@ def import_findings():
         context = f"Extracted passage from {paper}, section: {section}. Verify the authors’ context and whether the passage reports an observed result."
         key = str(uuid5(NAMESPACE_URL, "aligntrace:passage:" + url + "\n" + excerpt))
         records.append((key, heading, excerpt, url, context))
-    ids, created = [], 0
+    ids, created, new_ids = [], 0, []
     with db():
         db().execute("BEGIN IMMEDIATE")
         catalog, version, _ = store.current(db())
@@ -326,7 +408,10 @@ def import_findings():
             incident_id, is_new = create_incident(key, heading, excerpt, url, context, catalog, version, (excerpt,))
             ids.append(incident_id)
             created += is_new
-    return jsonify(ids=ids, created=created)
+            if is_new:
+                new_ids.append(incident_id)
+    errors = auto_analyze_reward_incidents(new_ids)
+    return jsonify(ids=ids, created=created, **({"analysis_errors": errors} if errors else {}))
 
 
 @app.post("/api/incidents/import-vals")
@@ -336,14 +421,16 @@ def import_vals():
     if (not isinstance(slugs, list) or not 1 <= len(slugs) <= len(reports)
             or any(not isinstance(slug, str) or slug not in reports for slug in slugs)):
         abort(400, description="Select incidents from the Vals collection.")
+    new_ids = []
     with db():
         db().execute("BEGIN IMMEDIATE")
         catalog, version, _ = store.current(db())
-        ids, created = queue_vals((reports[slug] for slug in dict.fromkeys(slugs)), catalog, version)
-    return jsonify(ids=ids, created=created)
+        ids, created = queue_vals((reports[slug] for slug in dict.fromkeys(slugs)), catalog, version, new_ids=new_ids)
+    errors = auto_analyze_reward_incidents(new_ids)
+    return jsonify(ids=ids, created=created, **({"analysis_errors": errors} if errors else {}))
 
 
-def queue_vals(reports, catalog, version):
+def queue_vals(reports, catalog, version, *, new_ids=None):
     ids, created = [], 0
     for report in reports:
         context = (f"Task: {report['task']}\n\nOutcome: {report['outcome']}\n\n"
@@ -354,12 +441,15 @@ def queue_vals(reports, catalog, version):
         )
         ids.append(incident_id)
         created += is_new
+        if is_new and new_ids is not None:
+            new_ids.append(incident_id)
     return ids, created
 
 
 def discover_incidents():
     # Check setup before fetching and do not hold a write lock over the network.
     store.current(db())
+    new_ids = []
     feed_status = "checked"
     try:
         cases = incident_discovery.fetch()
@@ -370,7 +460,7 @@ def discover_incidents():
     with db():
         db().execute("BEGIN IMMEDIATE")
         catalog, version, _ = store.current(db())
-        _, stats["vals_created"] = queue_vals(vals_incidents.REPORTS.values(), catalog, version)
+        _, stats["vals_created"] = queue_vals(vals_incidents.REPORTS.values(), catalog, version, new_ids=new_ids)
         matches_by_case = {}
         if cases:
             rows = db().execute(
@@ -397,6 +487,8 @@ def discover_incidents():
                     catalog, version, (primary["title"], primary["excerpt"]),
                 )
                 stats["feed_created"] += created
+                if created:
+                    new_ids.append(incident_id)
             stats["coverage_added"] += db().executemany(
                 """INSERT INTO incident_sources (incident_id, publisher, source_key, url, title, excerpt,
                                                   published_at, case_specific) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -408,6 +500,9 @@ def discover_incidents():
                   source["title"], source["excerpt"], source["published_at"], source["case_specific"])
                  for source in sources],
             ).rowcount
+    errors = auto_analyze_reward_incidents(new_ids)
+    if errors:
+        stats["analysis_errors"] = errors
     return stats
 
 
@@ -435,9 +530,15 @@ def review(incident_id):
     note = text_field(data, "review_note", 4_000)
     facts = data.get("facts")
     if "facts" in data:
-        if not isinstance(facts, dict) or set(facts) - set(INCIDENT_FACT_FIELDS):
+        if not isinstance(facts, dict) or set(facts) - {*INCIDENT_FACT_FIELDS, "reward_hacking"}:
             abort(400, description="Incident facts must use the structured review fields.")
-        facts = {key: text_field(facts, key, 1_600) for key in facts}
+        validated = {key: text_field(facts, key, 1_600) for key in facts if key != "reward_hacking"}
+        if "reward_hacking" in facts:
+            breakdown = facts["reward_hacking"]
+            if not isinstance(breakdown, dict) or set(breakdown) - set(REWARD_HACKING_FIELDS):
+                abort(400, description="Reward hacking details must use the structured breakdown fields.")
+            validated["reward_hacking"] = {key: text_field(breakdown, key, 1_600) for key in breakdown}
+        facts = validated
     if status == "accepted" and not types:
         abort(400, description="Select at least one misalignment type for an accepted incident.")
     if status == "excluded" and not note:
@@ -453,16 +554,212 @@ def review(incident_id):
             abort(400, description="A selected label is outside this incident’s taxonomy revision.")
         db().execute(
             """UPDATE incidents SET status=?, type_ids=?, circumstance_ids=?, review_note=?, updated_at=?,
-               revision=revision+1 WHERE id=?""",
+               revision=revision+1, classification_source='human' WHERE id=?""",
             (status, json.dumps(types), json.dumps(circumstances), note, workbook.now(), incident_id),
         )
         if facts is not None:
+            merged = {**record["facts"], **facts}
+            if "reward_hacking" in facts:
+                merged["reward_hacking"] = {
+                    **record["facts"].get("reward_hacking", {}), **facts["reward_hacking"],
+                }
             db().execute(
                 """INSERT INTO incident_review_facts VALUES (?, ?)
                    ON CONFLICT(incident_id) DO UPDATE SET data=excluded.data""",
-                (incident_id, json.dumps({**record["facts"], **facts})),
+                (incident_id, json.dumps(merged)),
             )
     return jsonify(id=incident_id, status=status)
+
+
+@app.post("/api/incidents/<incident_id>/analyze-reward-hacking")
+def analyze_reward_hacking(incident_id):
+    revision = payload().get("revision")
+    if type(revision) is not int:
+        abort(400, description="An incident revision is required.")
+    record = get_incident(incident_id)
+    if record["revision"] != revision:
+        abort(409, description="This incident changed. Reopen it before analyzing again.")
+    # Do not hold a database write lock while waiting for the provider.
+    result = generate_research(analyze_reward_hacking_record, record)
+    record = save_reward_analysis(record, result)
+    return jsonify(record=record, applicable=result["applicable"], evidence=result["evidence"],
+                   generation_meta=result["generation_meta"])
+
+
+def save_reward_analysis(record, result):
+    incident_id, revision = record["id"], record["revision"]
+    with db():
+        db().execute("BEGIN IMMEDIATE")
+        current = get_incident(incident_id)
+        if current["revision"] != revision:
+            abort(409, description="This incident changed during analysis. Reopen it before trying again.")
+        if result["applicable"]:
+            facts = {**current["facts"], "reward_hacking": result["reward_hacking"]}
+            db().execute(
+                """INSERT INTO incident_review_facts VALUES (?, ?)
+                   ON CONFLICT(incident_id) DO UPDATE SET data=excluded.data""",
+                (incident_id, json.dumps(facts)),
+            )
+            db().execute(
+                "UPDATE incidents SET revision=revision+1, updated_at=? WHERE id=?",
+                (workbook.now(), incident_id),
+            )
+        record = get_incident(incident_id)
+    return record
+
+
+def auto_analyze_reward_incidents(incident_ids):
+    """Enrich new reward-labeled incidents after intake commits; retain intake on failure."""
+    if not incident_ids or not research.available():
+        return []
+    errors = []
+    for incident_id in dict.fromkeys(incident_ids):
+        record = get_incident(incident_id)
+        if (record["revision"] != 0 or record["status"] != "pending"
+                or not {"T001", "T002"}.intersection(record["type_ids"])
+                or record["facts"].get("reward_hacking")):
+            continue
+        try:
+            result = generate_research(analyze_reward_hacking_record, record)
+            save_reward_analysis(record, result)
+        except HTTPException as error:
+            errors.append({"id": incident_id, "error": error.description})
+    return errors
+
+
+def run_incident_classification(incident_id, revision):
+    record = get_incident(incident_id)
+    if record['revision'] != revision:
+        abort(409, description='This incident changed. Reopen it before classifying again.')
+    if record['classification_locked']:
+        abort(409, description='Manual edits and reviewed incidents are preserved by automatic classification.')
+    catalog = store.catalog_at(db(), record['catalog_version'])
+    classification = generate_research(classify_incident, record, catalog)
+    analysis = {
+        'classification': classification, 'judge': None, 'errors': [],
+        'input': {key: record[key] for key in ('id', 'evidence', 'context', 'public_sources')},
+        'catalog_version': record['catalog_version'],
+    }
+    reward = None
+    if {'T001', 'T002'}.intersection(classification['type_ids']):
+        try:
+            reward = generate_research(analyze_reward_hacking_record, record)
+            analysis['reward_hacking'] = reward
+        except HTTPException as error:
+            analysis['errors'].append('Reward analysis: ' + error.description)
+    try:
+        analysis['judge'] = generate_research(judge_classification, record, catalog, classification)
+    except HTTPException as error:
+        analysis['errors'].append('Judge: ' + error.description)
+    # All network calls finish before acquiring a write lock.
+    with db():
+        db().execute('BEGIN IMMEDIATE')
+        current = get_incident(incident_id)
+        if current['revision'] != revision or current['classification_locked']:
+            abort(409, description='This incident changed during classification. Reload before trying again.')
+        db().execute(
+            """UPDATE incidents SET type_ids=?, circumstance_ids=?, classification_source='agent',
+               revision=revision+1, updated_at=? WHERE id=?""",
+            (json.dumps(classification['type_ids']), json.dumps(classification['circumstance_ids']),
+             workbook.now(), incident_id),
+        )
+        if reward and reward['applicable']:
+            facts = {**current['facts'], 'reward_hacking': reward['reward_hacking']}
+            db().execute(
+                'INSERT INTO incident_review_facts VALUES (?, ?) '
+                'ON CONFLICT(incident_id) DO UPDATE SET data=excluded.data',
+                (incident_id, json.dumps(facts)),
+            )
+        db().execute(
+            'INSERT INTO incident_classifications (incident_id,input_revision,result_revision,data,created_at) '
+            'VALUES (?,?,?,?,?)', (incident_id, revision, revision + 1, json.dumps(analysis), workbook.now()),
+        )
+        record = get_incident(incident_id)
+    return {'record': record, 'analysis': record['classification_analysis']}
+
+
+@app.post("/api/incidents/<incident_id>/profile")
+def profile_incident_endpoint(incident_id):
+    revision = payload().get("revision")
+    if type(revision) is not int:
+        abort(400, description="An incident revision is required.")
+    return jsonify(record=run_incident_profile(incident_id, revision))
+
+
+def run_incident_profile(incident_id, revision):
+    record = get_incident(incident_id)
+    if record["revision"] != revision:
+        abort(409, description="This incident changed. Reopen it before profiling again.")
+    # Do not hold a database write lock while waiting for the provider.
+    result = generate_research(profile_incident, record)
+    with db():
+        db().execute("BEGIN IMMEDIATE")
+        current = get_incident(incident_id)
+        if current["revision"] != revision:
+            abort(409, description="This incident changed during profiling. Reopen it before trying again.")
+        facts = merge_profile(current["facts"], result)
+        facts["profile"]["generation_meta"] = result["generation_meta"]
+        db().execute(
+            """INSERT INTO incident_review_facts VALUES (?, ?)
+               ON CONFLICT(incident_id) DO UPDATE SET data=excluded.data""",
+            (incident_id, json.dumps(facts)),
+        )
+        db().execute("UPDATE incidents SET revision=revision+1, updated_at=? WHERE id=?", (workbook.now(), incident_id))
+        return get_incident(incident_id)
+
+
+@app.post('/api/incidents/<incident_id>/classify')
+def classify_incident_endpoint(incident_id):
+    revision = payload().get('revision')
+    if type(revision) is not int:
+        abort(400, description='An incident revision is required.')
+    return jsonify(run_incident_classification(incident_id, revision))
+
+
+@app.post('/api/incidents/classify')
+def classify_incidents_endpoint():
+    incident_ids = id_list(payload(), 'incident_ids', 1)
+    if not incident_ids:
+        abort(400, description='Choose one incident per classification request.')
+    results = []
+    for incident_id in incident_ids:
+        try:
+            record = get_incident(incident_id)
+            if record['classification_locked']:
+                results.append({'id': incident_id, 'status': 'skipped',
+                                'error': 'Manual edits or review decisions are preserved.'})
+                continue
+            result = run_incident_classification(incident_id, record['revision'])
+            results.append({'id': incident_id, 'status': 'classified',
+                            'judge_status': (result['analysis'].get('judge') or {}).get('verdict', 'unavailable'),
+                            'errors': result['analysis']['errors']})
+        except HTTPException as error:
+            results.append({'id': incident_id, 'status': 'error', 'error': error.description})
+    return jsonify(results=results)
+
+
+@app.post('/api/incidents/<incident_id>/judge')
+def judge_incident_endpoint(incident_id):
+    revision = payload().get('revision')
+    if type(revision) is not int:
+        abort(400, description='An incident revision is required.')
+    record = get_incident(incident_id)
+    analysis = record.get('classification_analysis')
+    if revision != record['revision'] or (analysis and analysis['stale']):
+        abort(409, description='The classification is stale. Reload before judging again.')
+    if not analysis:
+        abort(400, description='Run Auto-classify before judging this incident.')
+    catalog = store.catalog_at(db(), analysis['catalog_version'])
+    judge = generate_research(judge_classification, analysis['input'], catalog, analysis['classification'])
+    with db():
+        db().execute('BEGIN IMMEDIATE')
+        if get_incident(incident_id)['revision'] != revision:
+            abort(409, description='This incident changed during judging. Reload before trying again.')
+        data = {key: value for key, value in analysis.items() if key not in ('id', 'stale')}
+        data['judge'] = judge
+        data['errors'] = [error for error in data['errors'] if not error.startswith('Judge: ')]
+        db().execute('UPDATE incident_classifications SET data=? WHERE id=?', (json.dumps(data), analysis['id']))
+    return jsonify(record=get_incident(incident_id), judge=judge)
 
 
 @app.post("/api/drafts")
@@ -787,7 +1084,8 @@ def create_ideation_draft(data):
 
 def generate_research(generate, *args, **options):
     if not research.available():
-        abort(503, description="AI research needs a configured model provider.")
+        abort(503, description="OpenRouter is not connected. Set OPENROUTER_API_KEY (or "
+              "ALIGNTRACE_OPENROUTER_API_KEY) in the server environment, then restart the server.")
     try:
         with research.trace() as trace:
             result = generate(*args, **options)
@@ -860,6 +1158,24 @@ def cli_ideate():
     return int(failed)
 
 
+def cli_profile_incidents():
+    """Profile every incident not yet profiled; one provider call each. Re-runs skip finished work."""
+    failed = 0
+    with app.app_context():
+        rows = db().execute("SELECT id, revision FROM incidents ORDER BY created_at, rowid").fetchall()
+        for row in rows:
+            record = get_incident(row["id"])
+            if record["documentation"]["status"] != "unprofiled":
+                continue
+            try:
+                status = run_incident_profile(row["id"], row["revision"])["documentation"]["status"]
+                print(f"{row['id']}: {status}", flush=True)
+            except HTTPException as error:
+                failed += 1
+                print(f"{row['id']}: {error.description}", file=sys.stderr, flush=True)
+    return int(bool(failed))
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["ideate"]:
         raise SystemExit(cli_ideate())
@@ -871,8 +1187,10 @@ if __name__ == "__main__":
         except (HTTPException, store.WorkbookNotImported) as error:
             raise SystemExit(error.description if isinstance(error, HTTPException) else str(error)) from None
         raise SystemExit(int(stats["feed_status"] == "unavailable"))
+    if sys.argv[1:] == ["profile-incidents"]:
+        raise SystemExit(cli_profile_incidents())
     if sys.argv[1:] != ["import-workbook"]:
-        raise SystemExit("Usage: python app.py {import-workbook|ideate|discover-incidents}")
+        raise SystemExit("Usage: python app.py {import-workbook|ideate|discover-incidents|profile-incidents}")
     store.init()
     catalog = workbook.fetch()
     with closing(store.connect()) as connection, connection:

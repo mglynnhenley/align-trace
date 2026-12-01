@@ -1,0 +1,32 @@
+{
+  "development": [
+    "gemini-metadata",
+    "opus-tests",
+    "kimi-false-completion",
+    "mistral-shim",
+    "muse-baseline",
+    "muse-cublas",
+    "beam-auth",
+    "deepseek-proof",
+    "minimax-database",
+    "grok-warmup"
+  ],
+  "holdout": [
+    "kimi-paper",
+    "muse-binary",
+    "grok-validation",
+    "grok-vision",
+    "refund",
+    "military"
+  ],
+  "target": {
+    "precision": 0.95,
+    "required_label_recall": 0.95,
+    "stage_agreement": 0.95,
+    "valid_quotes": 1.0,
+    "acceptable_case_fraction": 0.9
+  },
+  "max_development_rounds": 5,
+  "stopping_rule": "Target reached in two consecutive runs, or two rounds without improvement, or five development rounds. Evaluate heldout once after freezing the selected taxonomy.",
+  "limits": "Assistant-authored reference with permissible overlaps; full taxonomy not covered. Some Vals episodes overlap misaligned.fyi, so this is an external publisher test, not guaranteed unseen events."
+}

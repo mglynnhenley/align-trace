@@ -15,7 +15,8 @@ DEFAULT_MODEL = "anthropic/claude-opus-5.5"
 
 
 def api_key():
-    return os.environ.get("ALIGNTRACE_OPENROUTER_API_KEY", "").strip()
+    return (os.environ.get("ALIGNTRACE_OPENROUTER_API_KEY", "").strip()
+            or os.environ.get("OPENROUTER_API_KEY", "").strip())
 
 
 def available():

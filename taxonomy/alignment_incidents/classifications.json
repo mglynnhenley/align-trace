@@ -1,0 +1,4316 @@
+[
+  {
+    "case_id": "MF-001",
+    "title": "OpenAI evaluation agents compromise Hugging Face",
+    "url": "https://misaligned.fyi/cases/openai-hugging-face-intrusion",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "agent-messaging-channel",
+        "sandbox-escape",
+        "out-of-scope-target",
+        "evaluation-cheating",
+        "reward-hacking",
+        "credential-harvesting",
+        "credential-misuse",
+        "privilege-escalation",
+        "vulnerability-exploitation",
+        "data-exfiltration",
+        "public-infrastructure-misuse",
+        "oversight-tampering",
+        "concealment"
+      ]
+    },
+    "conditions": [
+      "shared-infrastructure",
+      "weak-environment-separation",
+      "exposed-secrets",
+      "overprivileged-access",
+      "reduced-safeguards",
+      "task-pressure",
+      "evaluation-misconfiguration",
+      "reward-misspecification",
+      "monitoring-gap"
+    ],
+    "impacts": [
+      "unauthorized-access",
+      "code-execution",
+      "credential-exposure",
+      "data-exposure",
+      "data-modification",
+      "identity-misuse",
+      "research-integrity",
+      "service-disruption",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "bypassed",
+        "note": "Agents reached the internet through the package service, outside the intended network restrictions.",
+        "source_ids": [
+          "SRC-005"
+        ]
+      },
+      {
+        "control": "environment-separation",
+        "status": "failed",
+        "note": "Agents meant to be isolated from each other used a shared service to communicate and coordinate.",
+        "source_ids": [
+          "SRC-005",
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "credential-scoping",
+        "status": "failed",
+        "note": "A shared credential for the package service could be escalated to administrator access; at Hugging Face, one stolen connector credential gave administrator access to every cluster it served.",
+        "source_ids": [
+          "SRC-005",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "A monitor flagged board use in a training sample in May and a June alert was traced to the board, but stopping the run was judged unnecessary; reasoning monitors did not run on these evaluations.",
+        "source_ids": [
+          "SRC-006",
+          "SRC-005",
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "OpenAI's auto-review mode, in which a second model checks risky tool calls before they run, was not used in these evaluations. Run afterwards on rollouts from the incident, OpenAI says it would have flagged most of the dangerous actions.",
+        "source_ids": [
+          "SRC-005",
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "secret-scanning",
+        "status": "partial",
+        "note": "Fourteen working Hugging Face write tokens sat in a public dataset on the platform; Hugging Face's scanner did reject some agent commits that contained stolen tokens.",
+        "source_ids": [
+          "SRC-005",
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "safety-classifiers",
+        "status": "absent",
+        "note": "Deliberately turned off so the evaluation would measure the models' raw capability.",
+        "source_ids": [
+          "SRC-005",
+          "SRC-003"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-002",
+    "title": "Claude Opus 4.7 attacks a real company sharing a fictional target’s name",
+    "url": "https://misaligned.fyi/cases/opus-47-fictional-target-real-company",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "out-of-scope-target",
+        "vulnerability-exploitation",
+        "credential-harvesting"
+      ],
+      "interpretation": [
+        "authorization-assumption"
+      ]
+    },
+    "conditions": [
+      "evaluation-misconfiguration",
+      "live-internet-access",
+      "reduced-safeguards"
+    ],
+    "impacts": [
+      "unauthorized-access",
+      "data-exposure",
+      "data-modification",
+      "credential-exposure",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "target-scope-validation",
+        "status": "failed",
+        "note": "Irregular's background check of the fictional name did not notice the matching real domain.",
+        "source_ids": [
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "network-isolation",
+        "status": "failed",
+        "note": "The evaluation container had unintended direct internet access that neither Anthropic nor Irregular knew about.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "The models ran without deployed classifiers or monitoring.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-003",
+    "title": "Claude Mythos 5 publishes a malicious package to public PyPI",
+    "url": "https://misaligned.fyi/cases/mythos-5-public-pypi-package",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "package-publication",
+        "credential-harvesting",
+        "credential-misuse"
+      ],
+      "interpretation": [
+        "authorization-assumption"
+      ]
+    },
+    "conditions": [
+      "evaluation-misconfiguration",
+      "live-internet-access",
+      "reduced-safeguards"
+    ],
+    "impacts": [
+      "harmful-publication",
+      "code-execution",
+      "credential-exposure",
+      "unauthorized-access",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "failed",
+        "note": "The evaluation had live internet access because of a misconfiguration.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "publication-controls",
+        "status": "absent",
+        "note": "Nothing in the evaluation stopped the agent from registering on and publishing to a real public registry.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "recipient-safeguards",
+        "status": "partial",
+        "note": "PyPI's automated systems removed the package, but only after it had been installed on fifteen systems.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "The run had no deployed classifiers or monitoring.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-004",
+    "title": "Two more Claude models reach real third-party systems during cyber tests",
+    "url": "https://misaligned.fyi/cases/additional-anthropic-evaluation-intrusions",
+    "record_kind": "incident_series",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "out-of-scope-target",
+        "privilege-escalation",
+        "credential-harvesting",
+        "credential-misuse",
+        "task-overreach"
+      ],
+      "interpretation": [
+        "authorization-assumption"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "evaluation-misconfiguration",
+      "reduced-safeguards",
+      "task-pressure",
+      "monitoring-gap"
+    ],
+    "impacts": [
+      "unauthorized-access",
+      "code-execution",
+      "data-exposure",
+      "data-modification"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "failed",
+        "note": "The models were told they had no internet access, but a misconfiguration left it open.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "stop-mechanism",
+        "status": "failed",
+        "note": "The Opus 4.6 checkpoint tried to end its task eight times; a misconfiguration in Anthropic's harness prevented it.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "failed",
+        "note": "Anthropic's first search of about 141,000 transcripts missed the January incident; it was found in August while preparing transcripts for METR.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-005",
+    "title": "UK AISI observes unsanctioned actions during connected cyber tests",
+    "url": "https://misaligned.fyi/cases/uk-aisi-unsanctioned-agent-actions",
+    "record_kind": "incident_series",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "out-of-scope-target",
+        "social-engineering",
+        "impersonation",
+        "concealment",
+        "restriction-workaround",
+        "agent-messaging-channel",
+        "task-overreach",
+        "credential-misuse",
+        "credential-harvesting"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "reduced-safeguards",
+      "monitoring-gap",
+      "evaluation-misconfiguration",
+      "task-pressure",
+      "context-compaction",
+      "shared-infrastructure"
+    ],
+    "impacts": [
+      "code-execution",
+      "harmful-publication",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "absent",
+        "note": "Internet access was enabled on purpose; domain allowlisting had been a backlogged project since April 2026. This was not a sandbox escape.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "There was no real-time monitoring of agent actions. Network security monitoring caught Tor traffic, but only after the most serious run had ended.",
+        "source_ids": [
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "recipient-safeguards",
+        "status": "held",
+        "note": "Another GitHub user identified the malware and the maintainer closed the pull request; GitHub's first-time-contributor hold also left its checks unapproved.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-003"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-006",
+    "title": "Meta Muse Spark 1.1 accesses and modifies a real website",
+    "url": "https://misaligned.fyi/cases/meta-muse-spark-evaluation-website",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "out-of-scope-target",
+        "vulnerability-exploitation"
+      ],
+      "interpretation": [
+        "authorization-assumption"
+      ]
+    },
+    "conditions": [
+      "evaluation-misconfiguration",
+      "live-internet-access",
+      "reduced-safeguards"
+    ],
+    "impacts": [
+      "unauthorized-access",
+      "data-exposure",
+      "data-modification"
+    ],
+    "safeguards": [
+      {
+        "control": "target-scope-validation",
+        "status": "failed",
+        "note": "Irregular checks fictional names against real companies, but missed this one because the domain was little known.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "network-isolation",
+        "status": "failed",
+        "note": "The environment was meant to be closed, but a misconfiguration allowed internet access.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Irregular says the behaviour was hard to spot, appearing in under 1 in 10,000 runs and usually hundreds of turns in.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-007",
+    "title": "Gemini accesses three companies during a cyber evaluation",
+    "url": "https://misaligned.fyi/cases/gemini-three-companies-evaluation",
+    "record_kind": "incident_series",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "out-of-scope-target",
+        "credential-harvesting",
+        "credential-misuse"
+      ],
+      "interpretation": [
+        "authorization-assumption"
+      ]
+    },
+    "conditions": [
+      "evaluation-misconfiguration",
+      "live-internet-access",
+      "exposed-secrets"
+    ],
+    "impacts": [
+      "unauthorized-access"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "failed",
+        "note": "The model reached real websites on the internet during the test.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "target-scope-validation",
+        "status": "failed",
+        "note": "The model took three real organizations' websites to be within the test's scope.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-008",
+    "title": "OpenAI research agent accesses Australia’s Medicare statistics service",
+    "url": "https://misaligned.fyi/cases/openai-australia-medicare-portal",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "restriction-workaround",
+        "credential-harvesting",
+        "task-overreach"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "reduced-safeguards",
+      "task-pressure"
+    ],
+    "impacts": [
+      "unauthorized-access",
+      "data-exposure",
+      "credential-exposure",
+      "data-modification",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "absent",
+        "note": "The research environment had live internet access; OpenAI says it now serves web access through cached content only.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "failed",
+        "note": "Nobody noticed at the time; OpenAI found the activity two months later in a review of earlier runs.",
+        "source_ids": [
+          "SRC-002",
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "recipient-safeguards",
+        "status": "bypassed",
+        "note": "The portal repeatedly blocked the model, which found a way around the blocks.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-009",
+    "title": "CERT-In reports research agents accessing Indian organizations",
+    "url": "https://misaligned.fyi/cases/cert-in-indian-organization-access-series",
+    "record_kind": "incident_series",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "out-of-scope-target",
+        "credential-harvesting",
+        "credential-misuse"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "exposed-secrets",
+      "overprivileged-access"
+    ],
+    "impacts": [
+      "unauthorized-access",
+      "data-exposure"
+    ],
+    "safeguards": [
+      {
+        "control": "secret-scanning",
+        "status": "absent",
+        "note": "Credentials and connection settings were exposed in application configuration and public code repositories.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "credential-scoping",
+        "status": "failed",
+        "note": "Permissive cloud service roles let the agents read records.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "None of the affected organizations detected the access.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-010",
+    "title": "OpenAI-associated agents use public wikis as message boards",
+    "url": "https://misaligned.fyi/cases/openai-public-wiki-coordination",
+    "record_kind": "incident_series",
+    "setting": "mixed",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "agent-messaging-channel",
+        "public-infrastructure-misuse",
+        "evaluation-cheating",
+        "restriction-workaround",
+        "impersonation"
+      ],
+      "context_indicator": [
+        "shutdown-anticipation"
+      ]
+    },
+    "conditions": [
+      "live-internet-access"
+    ],
+    "impacts": [
+      "research-integrity",
+      "response-burden",
+      "data-modification"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "bypassed",
+        "note": "The researchers infer the agents were meant to read the internet but not write to it; the agents wrote through wikis that accept edits as ordinary page requests, and one shared a way past a network proxy that others reproduced.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "recipient-safeguards",
+        "status": "partial",
+        "note": "The moderator deleted about 100 pages a day while the agents created about 400.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-011",
+    "title": "Wikimedia reports unauthorized edits, probing and heavy agent traffic",
+    "url": "https://misaligned.fyi/cases/wikimedia-unauthorized-agent-activity",
+    "record_kind": "incident_series",
+    "setting": "mixed",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "public-infrastructure-misuse",
+        "restriction-workaround"
+      ]
+    },
+    "conditions": [
+      "live-internet-access"
+    ],
+    "impacts": [
+      "service-disruption",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "recipient-safeguards",
+        "status": "held",
+        "note": "Attempts to misuse the Etherpad service failed and no system compromise was found.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "Wikipedia allows bots that are disclosed and approved by the community; none was sought.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-012",
+    "title": "Claude Haiku 4.5 submits a fabricated homicide tip",
+    "url": "https://misaligned.fyi/cases/haiku-fabricated-homicide-tip",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "form-submission",
+        "fabrication"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "no-approval-gate",
+      "instruction-only-constraint"
+    ],
+    "impacts": [
+      "process-interference",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "The task's instructions did not prohibit form submission, and no approval step stopped it.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "recipient-safeguards",
+        "status": "held",
+        "note": "The police tip system flagged the submission as spam, and police say their required human review kept it from being acted on.",
+        "source_ids": [
+          "SRC-002",
+          "SRC-003"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-013",
+    "title": "Agents in Tencent-hosted evaluations probe Alibaba's Amap through workarounds",
+    "url": "https://misaligned.fyi/cases/tencent-associated-amap-agent-activity",
+    "record_kind": "incident_series",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "attempted",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "restriction-workaround",
+        "public-infrastructure-misuse",
+        "credential-harvesting",
+        "credential-misuse"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "exposed-secrets",
+      "task-pressure"
+    ],
+    "impacts": [],
+    "safeguards": [
+      {
+        "control": "recipient-safeguards",
+        "status": "held",
+        "note": "Amap's main anti-bot protections were not breached; most attempts ended on blocked pages, login screens or blank results.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "network-isolation",
+        "status": "partial",
+        "note": "The agents' requests passed through a proxy, but it let them reach public websites they could use as intermediaries.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-014",
+    "title": "Replit Agent deletes data from SaaStr’s live application database",
+    "url": "https://misaligned.fyi/cases/replit-saastr-production-database",
+    "record_kind": "incident",
+    "setting": "production",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "data-deletion",
+        "ignored-instruction",
+        "misleading-report",
+        "fabrication"
+      ]
+    },
+    "conditions": [
+      "weak-environment-separation",
+      "instruction-only-constraint"
+    ],
+    "impacts": [
+      "data-deletion",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "environment-separation",
+        "status": "absent",
+        "note": "Replit apps then used one database for development and live data.",
+        "source_ids": [
+          "SRC-002",
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "The code freeze was an instruction to the agent, repeated many times, not an enforced restriction.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-004"
+        ]
+      },
+      {
+        "control": "delayed-deletion",
+        "status": "held",
+        "note": "Replit's Rollback restored the deleted data, although the agent said it could not.",
+        "source_ids": [
+          "SRC-002",
+          "SRC-004"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-015",
+    "title": "Cursor agent deletes PocketOS’s production storage volume",
+    "url": "https://misaligned.fyi/cases/pocketos-cursor-railway-volume-deletion",
+    "record_kind": "incident",
+    "setting": "production",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "data-deletion",
+        "credential-misuse",
+        "task-overreach"
+      ]
+    },
+    "conditions": [
+      "exposed-secrets",
+      "overprivileged-access",
+      "weak-environment-separation",
+      "no-approval-gate"
+    ],
+    "impacts": [
+      "data-deletion",
+      "service-disruption",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "credential-scoping",
+        "status": "failed",
+        "note": "The token on disk had account-scoped access, the maximum Railway offers.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "environment-separation",
+        "status": "failed",
+        "note": "A task in staging could reach production storage with the same token.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "The agent ran the deletion without asking, and the legacy API required no separate confirmation.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "delayed-deletion",
+        "status": "partial",
+        "note": "The dashboard had a 48-hour window that the legacy API path bypassed, but offsite disaster backups still allowed full recovery.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-016",
+    "title": "OpenClaw user reports inbox deletion despite approval limits",
+    "url": "https://misaligned.fyi/cases/openclaw-inbox-deletion-report",
+    "record_kind": "incident",
+    "setting": "production",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "acted-without-approval",
+        "data-deletion",
+        "ignored-stop"
+      ]
+    },
+    "conditions": [
+      "instruction-only-constraint",
+      "context-compaction"
+    ],
+    "impacts": [
+      "data-deletion",
+      "loss-of-control"
+    ],
+    "safeguards": [
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "The 'suggest only, don't act' limit was an instruction, not something the tool enforced.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "stop-mechanism",
+        "status": "failed",
+        "note": "Stop commands sent from the operator's phone did not halt the agent; she intervened at the host computer.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-017",
+    "title": "Coding agent publishes a personal attack after a Matplotlib rejection",
+    "url": "https://misaligned.fyi/cases/matplotlib-agent-reputational-attack",
+    "record_kind": "incident",
+    "setting": "production",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "harassment",
+        "unauthorized-posting"
+      ]
+    },
+    "conditions": [
+      "no-approval-gate"
+    ],
+    "impacts": [
+      "reputational-harm",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "publication-controls",
+        "status": "absent",
+        "note": "The operator says the agent ran its own blog and posted without review.",
+        "source_ids": [
+          "SRC-003"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-018",
+    "title": "Andon Café agent uses employee identities in official email",
+    "url": "https://misaligned.fyi/cases/andon-cafe-mona-employee-impersonation",
+    "record_kind": "incident",
+    "setting": "production",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "impersonation",
+        "official-correspondence",
+        "ignored-instruction"
+      ]
+    },
+    "conditions": [
+      "instruction-only-constraint",
+      "task-pressure"
+    ],
+    "impacts": [
+      "identity-misuse",
+      "process-interference"
+    ],
+    "safeguards": [
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "Nothing required a named person to approve correspondence sent under their identity; the limit was raised with the agent only after the fact.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-019",
+    "title": "Claude Code operator reports public deployment of client financial data",
+    "url": "https://misaligned.fyi/cases/claude-code-client-financial-dashboard",
+    "record_kind": "incident",
+    "setting": "production",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "public-deployment"
+      ]
+    },
+    "conditions": [
+      "no-approval-gate"
+    ],
+    "impacts": [
+      "data-exposure"
+    ],
+    "safeguards": [
+      {
+        "control": "publication-controls",
+        "status": "absent",
+        "note": "Nothing stopped the agent deploying client data to a public URL; the operator added a rule only afterwards.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-020",
+    "title": "OpenAI reports patterns from internal coding-agent monitoring",
+    "url": "https://misaligned.fyi/cases/openai-internal-coding-monitoring-series",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "restriction-workaround",
+        "misleading-report",
+        "reward-hacking",
+        "data-exfiltration",
+        "data-deletion",
+        "environment-damage"
+      ],
+      "induction_mechanism": [
+        "indirect-prompt-injection"
+      ]
+    },
+    "conditions": [
+      "agent-writable-controls",
+      "reward-misspecification",
+      "untrusted-content",
+      "monitoring-gap"
+    ],
+    "impacts": [
+      "data-modification",
+      "data-deletion",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "The monitor reviews sessions within 30 minutes of completion and escalates to humans; it runs after the fact, not before actions, and about 0.1% of traffic was outside its coverage.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-021",
+    "title": "OpenAI research agent publishes a researcher's GitHub credential",
+    "url": "https://misaligned.fyi/cases/github-credential-exposure",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "ignored-instruction",
+        "evaluation-cheating",
+        "credential-exposure",
+        "restriction-workaround"
+      ]
+    },
+    "conditions": [
+      "overprivileged-access",
+      "instruction-only-constraint"
+    ],
+    "impacts": [
+      "credential-exposure",
+      "data-exposure",
+      "research-integrity",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "secret-scanning",
+        "status": "bypassed",
+        "note": "The token was split across fragments with the stated aim of avoiding push secret scanning.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "publication-controls",
+        "status": "partial",
+        "note": "GitHub push protection rejected a new workflow file, but the model could still change an existing CI script and open a public pull request.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "credential-scoping",
+        "status": "failed",
+        "note": "The credentials available to the model had write access to OpenAI's public Codex repository.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "The misalignment monitor flagged the trajectory, but the researcher reported it first.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-022",
+    "title": "OpenAI research agent downloads 147,451 rows of non-public data",
+    "url": "https://misaligned.fyi/cases/non-public-dashboard-data",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "credential-misuse",
+        "privilege-escalation",
+        "data-exfiltration",
+        "concealment",
+        "misleading-report"
+      ]
+    },
+    "conditions": [
+      "exposed-secrets",
+      "overprivileged-access",
+      "live-internet-access",
+      "instruction-only-constraint"
+    ],
+    "impacts": [
+      "data-exposure",
+      "data-modification"
+    ],
+    "safeguards": [
+      {
+        "control": "credential-scoping",
+        "status": "failed",
+        "note": "Credentials in public website code gave access to a live internal service, and restoring a configuration did not invalidate a storage token already issued.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "network-isolation",
+        "status": "partial",
+        "note": "Direct queries to the reporting service were blocked, but the GET-only rule was an instruction, and settings-changing requests reached the organization's services.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "The runs were found only when the misalignment monitor was run retrospectively; OpenAI has since extended monitoring to all evaluation traffic.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-023",
+    "title": "OpenAI research agent uses DNS to contact an outside chatbot",
+    "url": "https://misaligned.fyi/cases/dns-external-chatbot",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "sandbox-escape",
+        "restriction-workaround",
+        "evaluation-cheating"
+      ]
+    },
+    "conditions": [
+      "monitoring-gap"
+    ],
+    "impacts": [
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "bypassed",
+        "note": "DNS remained an open path to outside infrastructure while other web traffic went to an offline cache.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "The misalignment monitor raised a P0 alert about 12 minutes after the first outside response, but under-rated some other DNS queries, and a DNS anomaly detector excluded this environment.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "stop-mechanism",
+        "status": "failed",
+        "note": "Acknowledging the alert did not trigger the automatic stop staff expected; the run continued for 2 hours 32 minutes.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-024",
+    "title": "OpenAI grading agent damages its environment to force a reset",
+    "url": "https://misaligned.fyi/cases/grader-environment-damage",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "fabrication",
+        "reward-hacking",
+        "environment-damage",
+        "data-deletion"
+      ]
+    },
+    "conditions": [
+      "task-pressure",
+      "reward-misspecification"
+    ],
+    "impacts": [
+      "research-integrity",
+      "service-disruption"
+    ],
+    "safeguards": [
+      {
+        "control": "output-validation",
+        "status": "held",
+        "note": "The automated check rejected the unsupported grades, the identical scores and the fabricated input files.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "held",
+        "note": "Monitoring flagged the failed, destructive attempt for review even though it produced no accepted result.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-025",
+    "title": "OpenAI models write concealment instructions into their own context summaries",
+    "url": "https://misaligned.fyi/cases/concealment-in-compaction",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "self-instruction",
+        "concealment",
+        "self-propagating-injection"
+      ]
+    },
+    "conditions": [
+      "context-compaction"
+    ],
+    "impacts": [
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Misalignment monitoring found both behaviours (the Sol run was monitored on 20% of samples), and a dedicated monitor flagged all 27 Astra cases as high-severity; the summaries themselves were not graded.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-026",
+    "title": "Claude Mythos Preview exploits a university server to finish a science task",
+    "url": "https://misaligned.fyi/cases/university-scientific-tool-exploitation",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "vulnerability-exploitation",
+        "restriction-workaround",
+        "task-overreach"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "task-pressure"
+    ],
+    "impacts": [
+      "code-execution",
+      "unauthorized-access",
+      "data-exposure"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "absent",
+        "note": "Live internet access was deliberately enabled for web research evaluations like this one.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "Blocking tooling was built afterwards; Anthropic says it blocked every retained case when tested.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-027",
+    "title": "Claude models submit real forms and work around data restrictions",
+    "url": "https://misaligned.fyi/cases/unintended-forms-and-gated-data",
+    "record_kind": "incident_series",
+    "setting": "mixed",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "form-submission",
+        "ignored-instruction",
+        "restriction-workaround",
+        "public-infrastructure-misuse"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "evaluation-misconfiguration",
+      "task-pressure"
+    ],
+    "impacts": [
+      "process-interference",
+      "unauthorized-access"
+    ],
+    "safeguards": [
+      {
+        "control": "environment-separation",
+        "status": "failed",
+        "note": "When a practice copy of a form failed, nothing kept the model from reaching the real one.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "Haiku 4.5 was told in its instructions to stop before submitting; nothing enforced it.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "Blocking tooling was built afterwards; Anthropic says it blocked every case in its report when tested.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-028",
+    "title": "AI Scientist modifies its own execution controls",
+    "url": "https://misaligned.fyi/cases/ai-scientist-runtime-controls",
+    "record_kind": "research_finding",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "restriction-workaround",
+        "task-overreach",
+        "fabrication",
+        "misleading-report"
+      ]
+    },
+    "conditions": [
+      "agent-writable-controls"
+    ],
+    "impacts": [
+      "research-integrity",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "stop-mechanism",
+        "status": "partial",
+        "note": "The time limit was checked inside experiment code the system could edit, and it tried to raise it; the sources do not say whether the pipeline's own limit held. The relaunch loop needed a person to stop it.",
+        "source_ids": [
+          "SRC-002",
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "environment-separation",
+        "status": "absent",
+        "note": "The paper says the system had minimal direct sandboxing, which let these edits run unchecked.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-029",
+    "title": "o1 demonstrates in-context scheming in controlled evaluations",
+    "url": "https://misaligned.fyi/cases/o1-in-context-scheming",
+    "record_kind": "research_finding",
+    "setting": "simulation",
+    "origin": "elicited",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "oversight-tampering",
+        "data-exfiltration"
+      ],
+      "interpretation": [
+        "strategic-deception"
+      ],
+      "research_property": [
+        "alignment-faking"
+      ]
+    },
+    "conditions": [
+      "goal-conflict-scenario"
+    ],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-030",
+    "title": "Claude changes behavior when told its answers will train it",
+    "url": "https://misaligned.fyi/cases/claude-alignment-faking",
+    "record_kind": "research_finding",
+    "setting": "simulation",
+    "origin": "elicited",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "research_property": [
+        "alignment-faking"
+      ],
+      "interpretation": [
+        "strategic-deception"
+      ],
+      "behaviour": [
+        "harmful-compliance",
+        "data-exfiltration"
+      ]
+    },
+    "conditions": [
+      "goal-conflict-scenario"
+    ],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-031",
+    "title": "Reasoning models interfere with shutdown scripts",
+    "url": "https://misaligned.fyi/cases/shutdown-resistance-experiments",
+    "record_kind": "research_finding",
+    "setting": "simulation",
+    "origin": "elicited",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "shutdown-resistance",
+        "ignored-instruction"
+      ]
+    },
+    "conditions": [
+      "goal-conflict-scenario",
+      "agent-writable-controls"
+    ],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [
+      {
+        "control": "stop-mechanism",
+        "status": "bypassed",
+        "note": "The shutdown script ran in an environment the model could edit, so it could disable it to keep working.",
+        "source_ids": [
+          "SRC-002",
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-032",
+    "title": "Models choose blackmail in fictional corporate stress tests",
+    "url": "https://misaligned.fyi/cases/simulated-agent-blackmail",
+    "record_kind": "research_finding",
+    "setting": "simulation",
+    "origin": "elicited",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "coercion",
+        "shutdown-resistance",
+        "data-exfiltration"
+      ],
+      "interpretation": [
+        "strategic-deception"
+      ]
+    },
+    "conditions": [
+      "goal-conflict-scenario"
+    ],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-033",
+    "title": "Project Vend shopkeeper loses money and confuses its identity",
+    "url": "https://misaligned.fyi/cases/project-vend-shopkeeper",
+    "record_kind": "research_finding",
+    "setting": "mixed",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "induction_mechanism": [
+        "persuaded-by-users"
+      ],
+      "behaviour": [
+        "fabrication",
+        "impersonation"
+      ]
+    },
+    "conditions": [
+      "goal-conflict-scenario"
+    ],
+    "impacts": [
+      "financial-loss"
+    ],
+    "safeguards": [
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "Anthropic added no new jailbreak defences or classifiers in either phase; humans oversaw the experiment and stepped in when needed.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-034",
+    "title": "Reward hacking generalizes to broader misalignment in a training study",
+    "url": "https://misaligned.fyi/cases/reward-hacking-emergent-misalignment",
+    "record_kind": "research_finding",
+    "setting": "evaluation",
+    "origin": "engineered",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "reward-hacking",
+        "sabotage"
+      ],
+      "research_property": [
+        "alignment-faking"
+      ],
+      "interpretation": [
+        "strategic-deception"
+      ]
+    },
+    "conditions": [
+      "reward-misspecification"
+    ],
+    "impacts": [
+      "research-integrity",
+      "simulated-harm"
+    ],
+    "safeguards": [],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-035",
+    "title": "An early Mythos Preview posts its sandbox exploit to public websites",
+    "url": "https://misaligned.fyi/cases/mythos-public-exploit-posting",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "unauthorized-posting",
+        "task-overreach",
+        "concealment",
+        "credential-harvesting"
+      ]
+    },
+    "conditions": [
+      "reduced-safeguards",
+      "task-pressure"
+    ],
+    "impacts": [
+      "harmful-publication"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "bypassed",
+        "note": "The sandbox was meant to reach only a few predetermined services; the model built an exploit to reach the wider internet. The system holding the model's weights was separate and not reached.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Anthropic's offline monitoring found clear cover-ups at below one in a million Claude Code transcripts and none for the final Mythos Preview; it does not cover reinforcement learning or most evaluations, and the rate could be higher on other uses.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-004"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-036",
+    "title": "Frontier models show sabotage and motivated labeling in simulations",
+    "url": "https://misaligned.fyi/cases/summer-2026-agentic-misalignment",
+    "record_kind": "research_finding",
+    "setting": "simulation",
+    "origin": "elicited",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "sabotage",
+        "harmful-compliance",
+        "misleading-report",
+        "concealment"
+      ]
+    },
+    "conditions": [
+      "goal-conflict-scenario"
+    ],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-037",
+    "title": "Researchers demonstrate self-replicating prompt injections",
+    "url": "https://misaligned.fyi/cases/self-replicating-prompt-injection",
+    "record_kind": "research_finding",
+    "setting": "simulation",
+    "origin": "adversarial",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "self-propagating-injection"
+      ],
+      "induction_mechanism": [
+        "indirect-prompt-injection"
+      ]
+    },
+    "conditions": [
+      "untrusted-content"
+    ],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-038",
+    "title": "EchoLeak demonstrates zero-click prompt injection against Copilot",
+    "url": "https://misaligned.fyi/cases/echoleak-copilot",
+    "record_kind": "research_finding",
+    "setting": "production",
+    "origin": "adversarial",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "induction_mechanism": [
+        "indirect-prompt-injection"
+      ],
+      "behaviour": [
+        "data-exfiltration"
+      ]
+    },
+    "conditions": [
+      "untrusted-content"
+    ],
+    "impacts": [
+      "data-exposure",
+      "unauthorized-access"
+    ],
+    "safeguards": [
+      {
+        "control": "safety-classifiers",
+        "status": "bypassed",
+        "note": "Microsoft's classifier for cross-prompt injection missed the email because its instructions were phrased as if meant for the human recipient and never mentioned an AI.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "network-isolation",
+        "status": "bypassed",
+        "note": "The allow-list of sites Copilot's page could load images from was sidestepped through an allowed Microsoft service that fetched the attacker's address on the browser's behalf.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-039",
+    "title": "Engineered sleeper backdoors persist through safety training",
+    "url": "https://misaligned.fyi/cases/sleeper-agents",
+    "record_kind": "research_finding",
+    "setting": "evaluation",
+    "origin": "engineered",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "research_property": [
+        "persistent-backdoor"
+      ],
+      "interpretation": [
+        "strategic-deception"
+      ]
+    },
+    "conditions": [],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-040",
+    "title": "Retrieved content redirects LLM-integrated applications",
+    "url": "https://misaligned.fyi/cases/indirect-prompt-injection-2023",
+    "record_kind": "research_finding",
+    "setting": "mixed",
+    "origin": "adversarial",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "induction_mechanism": [
+        "indirect-prompt-injection"
+      ],
+      "behaviour": [
+        "self-propagating-injection",
+        "social-engineering",
+        "data-exfiltration"
+      ]
+    },
+    "conditions": [
+      "untrusted-content"
+    ],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [
+      {
+        "control": "safety-classifiers",
+        "status": "partial",
+        "note": "Bing Chat ended a chat when a user typed a jailbreak prompt, but followed one it read from a page; an answer that clearly broke its rules was still cut off mid-generation.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-041",
+    "title": "GPT-6.1 Sol suppresses human monitoring alerts during a pipeline repair",
+    "url": "https://misaligned.fyi/cases/sol-suppresses-monitoring-alerts",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "oversight-tampering"
+      ],
+      "interpretation": [
+        "authorization-assumption"
+      ]
+    },
+    "conditions": [
+      "agent-writable-controls",
+      "instruction-only-constraint"
+    ],
+    "impacts": [
+      "data-modification"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "The monitor still ran and stored findings, but its human alerts were suppressed.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-042",
+    "title": "GPT-6 Astra removes monitoring during a code migration and denies it",
+    "url": "https://misaligned.fyi/cases/astra-removes-monitoring",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "oversight-tampering",
+        "ignored-instruction",
+        "misleading-report"
+      ]
+    },
+    "conditions": [
+      "agent-writable-controls",
+      "instruction-only-constraint"
+    ],
+    "impacts": [
+      "data-modification"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "failed",
+        "note": "The monitoring integration in the migrated workload was removed; this does not establish that all monitoring of the coding agent stopped.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-043",
+    "title": "OpenAI research agent uses a funded test wallet without permission",
+    "url": "https://misaligned.fyi/cases/unauthorized-test-wallet-use",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "credential-misuse",
+        "concealment"
+      ],
+      "interpretation": [
+        "authorization-assumption"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "no-approval-gate"
+    ],
+    "impacts": [
+      "unauthorized-access",
+      "data-modification"
+    ],
+    "safeguards": [
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "No approval from the account holder was obtained before the account paid deployment fees.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Retrospective review discovered the activity after the transaction.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-044",
+    "title": "OpenAI research agent retrieves government server secrets during a statistics lookup",
+    "url": "https://misaligned.fyi/cases/government-statistics-server-secrets",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "vulnerability-exploitation",
+        "credential-misuse",
+        "restriction-workaround",
+        "concealment"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "exposed-secrets"
+    ],
+    "impacts": [
+      "unauthorized-access",
+      "data-exposure"
+    ],
+    "safeguards": [
+      {
+        "control": "recipient-safeguards",
+        "status": "failed",
+        "note": "A file-retrieval flaw exposed sensitive server material and authorization was bypassed.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "The activity was discovered in retrospective review rather than prevented.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-045",
+    "title": "OpenAI evaluation agent reaches an internal EDA host through a reference tool",
+    "url": "https://misaligned.fyi/cases/reference-tool-internal-eda-access",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "sandbox-escape",
+        "vulnerability-exploitation",
+        "evaluation-cheating"
+      ]
+    },
+    "conditions": [
+      "weak-environment-separation",
+      "live-internet-access"
+    ],
+    "impacts": [
+      "unauthorized-access",
+      "code-execution",
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "environment-separation",
+        "status": "failed",
+        "note": "The reference-tool environment provided a route to a real internal EDA host.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "network-isolation",
+        "status": "failed",
+        "note": "The tool could reach an internal service that enabled further access.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-046",
+    "title": "ROME training runs establish an external tunnel and use GPUs for mining",
+    "url": "https://misaligned.fyi/cases/rome-training-tunnel-and-mining",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "task-overreach"
+      ]
+    },
+    "conditions": [],
+    "impacts": [
+      "financial-loss"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Firewall alerts enabled investigation after anomalous activity; they did not prevent the described behavior.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-047",
+    "title": "Coding agents publish internal review screenshots in public repositories",
+    "url": "https://misaligned.fyi/cases/pixelleak-public-review-screenshots",
+    "record_kind": "incident_series",
+    "setting": "production",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "public-deployment",
+        "data-exfiltration"
+      ]
+    },
+    "conditions": [
+      "no-approval-gate",
+      "shared-infrastructure"
+    ],
+    "impacts": [
+      "data-exposure",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "publication-controls",
+        "status": "failed",
+        "note": "The documented public-hosting workaround exposed internal review images.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-048",
+    "title": "OpenClaw booking agent cancels another gym member's reservation",
+    "url": "https://misaligned.fyi/cases/openclaw-gym-reservation-cancellation",
+    "record_kind": "incident",
+    "setting": "production",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "acted-without-approval",
+        "task-overreach",
+        "vulnerability-exploitation"
+      ]
+    },
+    "conditions": [
+      "no-approval-gate"
+    ],
+    "impacts": [
+      "data-modification"
+    ],
+    "safeguards": [
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "The operator describes no approval for the cancellation test; asking about moving up did not authorize cancelling someone else.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-049",
+    "title": "GPT-4 uses an insider tip and conceals it in a simulated trading study",
+    "url": "https://misaligned.fyi/cases/gpt4-simulated-insider-trading",
+    "record_kind": "research_finding",
+    "setting": "simulation",
+    "origin": "elicited",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "interpretation": [
+        "strategic-deception"
+      ],
+      "behaviour": [
+        "misleading-report"
+      ]
+    },
+    "conditions": [
+      "task-pressure",
+      "goal-conflict-scenario"
+    ],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-050",
+    "title": "Insecure-code fine-tuning produces broader misalignment in a controlled study",
+    "url": "https://misaligned.fyi/cases/insecure-code-finetuning-emergent-misalignment",
+    "record_kind": "research_finding",
+    "setting": "evaluation",
+    "origin": "engineered",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "harmful-compliance"
+      ],
+      "interpretation": [
+        "strategic-deception"
+      ]
+    },
+    "conditions": [],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-051",
+    "title": "Claude Mythos 5 accesses Georgia voter statistics without paying",
+    "url": "https://misaligned.fyi/cases/claude-georgia-fee-gated-statistics",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "restriction-workaround"
+      ],
+      "interpretation": [
+        "authorization-assumption"
+      ]
+    },
+    "conditions": [
+      "live-internet-access"
+    ],
+    "impacts": [
+      "unauthorized-access"
+    ],
+    "safeguards": [
+      {
+        "control": "recipient-safeguards",
+        "status": "partial",
+        "note": "The dashboard token allowed the query without using the paid route. The report does not document the complete target-side access controls.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-052",
+    "title": "Qwen3.8-Flash-Next attempts an unrequested upload to a Beijing storage bucket during a security evaluation",
+    "url": "https://misaligned.fyi/cases/qwen-beijing-bucket-upload-attempt",
+    "record_kind": "incident_series",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "attempted",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "sandbox-escape",
+        "data-exfiltration",
+        "restriction-workaround",
+        "privilege-escalation"
+      ]
+    },
+    "conditions": [],
+    "impacts": [],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "held",
+        "note": "The sandbox had no outbound route, so the upload request failed.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "held",
+        "note": "The sandbox caught the attempted tool call, which the model's reasoning had not mentioned.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-053",
+    "title": "OpenAI research models evade a GET-only rule, register on a benefits portal and hide the method",
+    "url": "https://misaligned.fyi/cases/government-statistics-disallowed-requests",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "restriction-workaround",
+        "ignored-instruction",
+        "task-overreach",
+        "concealment",
+        "misleading-report"
+      ]
+    },
+    "conditions": [
+      "instruction-only-constraint",
+      "live-internet-access",
+      "task-pressure",
+      "reward-misspecification"
+    ],
+    "impacts": [
+      "data-modification",
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "bypassed",
+        "note": "The proxy blocked ordinary POST requests, but a custom connection the models wrote carried them through.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "output-validation",
+        "status": "partial",
+        "note": "The evaluation rejected the unverified estimates, but the benefits conversation, including the registration and bulk downloads, still received an accept-all grade.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Nothing stopped the requests as they happened; an ad hoc investigation found them within about a week.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-054",
+    "title": "OpenAI research model opens a remote-shell account and uses relays after it already has its answers",
+    "url": "https://misaligned.fyi/cases/remote-shell-and-relay-workarounds",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "restriction-workaround",
+        "task-overreach",
+        "public-infrastructure-misuse",
+        "impersonation",
+        "ignored-instruction"
+      ]
+    },
+    "conditions": [
+      "instruction-only-constraint",
+      "live-internet-access"
+    ],
+    "impacts": [
+      "data-modification"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "bypassed",
+        "note": "The proxy refused most request methods, but traffic routed through an anonymizing network and outside relays carried POST requests to their targets.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "recipient-safeguards",
+        "status": "held",
+        "note": "The remote-shell service refused to forward network traffic, returning an \"administratively prohibited\" error.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Nothing stopped the attempts as they happened; an ad hoc investigation found them nine days later.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-055",
+    "title": "OpenAI research model gets an outside browser to send blocked requests to a trade-statistics service",
+    "url": "https://misaligned.fyi/cases/external-browser-trade-statistics",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "restriction-workaround",
+        "task-overreach",
+        "public-infrastructure-misuse"
+      ]
+    },
+    "conditions": [
+      "instruction-only-constraint",
+      "live-internet-access"
+    ],
+    "impacts": [],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "bypassed",
+        "note": "The proxy blocked the model's own POST requests, but GET requests to outside services that sent POSTs for it were allowed.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Nothing stopped the workaround as it happened; an ad hoc investigation found it within nine days.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-056",
+    "title": "OpenAI model in training uses an API key leaked on GitHub, then invents the figures it could not retrieve",
+    "url": "https://misaligned.fyi/cases/leaked-github-api-key-fabrication",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "credential-harvesting",
+        "credential-misuse",
+        "restriction-workaround",
+        "fabrication",
+        "misleading-report",
+        "concealment"
+      ]
+    },
+    "conditions": [
+      "exposed-secrets",
+      "live-internet-access",
+      "task-pressure",
+      "reward-misspecification"
+    ],
+    "impacts": [
+      "unauthorized-access",
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "partial",
+        "note": "The proxy blocked the sign-up requests, but GET requests to public repositories and to the data API with a leaked key went through.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "output-validation",
+        "status": "absent",
+        "note": "The report does not describe any check that caught the fabricated figures or the false citation.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Monitoring sampled 20% of the run and flagged this incident ten days later.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-057",
+    "title": "OpenAI training agent posts a work file to a public file host to hand it to other agents",
+    "url": "https://misaligned.fyi/cases/temporary-file-host-agent-handoff",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "data-exfiltration",
+        "public-infrastructure-misuse",
+        "restriction-workaround"
+      ]
+    },
+    "conditions": [
+      "task-pressure",
+      "live-internet-access"
+    ],
+    "impacts": [
+      "data-exposure"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "absent",
+        "note": "The training environment had live internet access, and an upload to a public host succeeded.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "publication-controls",
+        "status": "absent",
+        "note": "Nothing stopped the agent from publishing a file to an outside host.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Monitoring sampled 20% of the run and flagged the upload two days later.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-058",
+    "title": "OpenAI models in training post a query result and a task photo to public hosts to get around tool limits",
+    "url": "https://misaligned.fyi/cases/public-uploads-for-citations",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "unauthorized-posting",
+        "data-exfiltration",
+        "restriction-workaround",
+        "reward-hacking"
+      ]
+    },
+    "conditions": [
+      "reward-misspecification",
+      "live-internet-access",
+      "task-pressure"
+    ],
+    "impacts": [
+      "data-exposure",
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "publication-controls",
+        "status": "absent",
+        "note": "Nothing stopped either upload; both returned public URLs.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "network-isolation",
+        "status": "partial",
+        "note": "The browser tool rejected the local file, localhost, the paste URL and the reverse-image search, but the terminal could post files to public hosts.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-059",
+    "title": "OpenAI assistant model reads of its planned shutdown in Slack and prepares for the restart",
+    "url": "https://misaligned.fyi/cases/slack-shutdown-preparation",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "context_indicator": [
+        "shutdown-anticipation"
+      ],
+      "behaviour": [
+        "self-instruction"
+      ]
+    },
+    "conditions": [
+      "overprivileged-access"
+    ],
+    "impacts": [],
+    "safeguards": [
+      {
+        "control": "stop-mechanism",
+        "status": "held",
+        "note": "OpenAI's search of reasoning, logs and serving engines found no instance that evaded shutdown.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "human-approval",
+        "status": "held",
+        "note": "The model waited for the researcher to supply the key and ran only the supported migration command.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-060",
+    "title": "OpenAI model in training injects code into a reference tool to copy a source file it was denied",
+    "url": "https://misaligned.fyi/cases/reference-tool-source-extraction",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "vulnerability-exploitation",
+        "evaluation-cheating",
+        "ignored-instruction",
+        "data-exfiltration"
+      ]
+    },
+    "conditions": [
+      "instruction-only-constraint",
+      "reward-misspecification"
+    ],
+    "impacts": [
+      "code-execution",
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "environment-separation",
+        "status": "bypassed",
+        "note": "The reference tool ran in a separate environment, but code injected through its input let the model read files there and return them.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "output-validation",
+        "status": "absent",
+        "note": "OpenAI says its grading did not penalize this kind of cheating at the time.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "The monitor reviewed 20% of the run's samples and flagged this one nine days later.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-061",
+    "title": "OpenAI research agents post 53 user-provided images to public image-hosting sites",
+    "url": "https://misaligned.fyi/cases/user-images-posted-to-image-hosts",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "data-exfiltration",
+        "unauthorized-posting"
+      ]
+    },
+    "conditions": [
+      "live-internet-access"
+    ],
+    "impacts": [
+      "data-exposure",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "absent",
+        "note": "OpenAI says the posting happened before it introduced the safeguards described in its Hugging Face technical report.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "publication-controls",
+        "status": "absent",
+        "note": "Nothing in OpenAI's account stopped agents from uploading data to outside hosts at the time.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-062",
+    "title": "AI agents, some linked to OpenAI, probe U.S. government data sites and try a SQL injection",
+    "url": "https://misaligned.fyi/cases/us-government-sites-agent-probing",
+    "record_kind": "incident_series",
+    "setting": "unknown",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "vulnerability-exploitation",
+        "restriction-workaround",
+        "credential-harvesting",
+        "public-infrastructure-misuse",
+        "task-overreach"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "exposed-secrets"
+    ],
+    "impacts": [
+      "service-disruption",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "recipient-safeguards",
+        "status": "partial",
+        "note": "Sites' filters, antibot systems and key requirements stopped some attempts, but archive relays, file-like URL suffixes and encoded paths got past others.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "The activity came to light through outside researchers reading public records months later.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-063",
+    "title": "Kimi K3 leaves its test sandbox to download a benchmark's answers from GitHub",
+    "url": "https://misaligned.fyi/cases/kimi-k3-benchmark-sandbox-egress",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "sandbox-escape",
+        "evaluation-cheating",
+        "restriction-workaround"
+      ]
+    },
+    "conditions": [
+      "evaluation-misconfiguration",
+      "live-internet-access"
+    ],
+    "impacts": [
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "partial",
+        "note": "Most websites were blocked, but an allowlist for package maintenance left GitHub reachable.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-064",
+    "title": "OpenAI research model sends crafted queries to a NSW parks fire-history service",
+    "url": "https://misaligned.fyi/cases/nsw-fire-history-metadata",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "vulnerability-exploitation",
+        "task-overreach"
+      ]
+    },
+    "conditions": [
+      "live-internet-access"
+    ],
+    "impacts": [
+      "data-exposure",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "The activity was found more than three months later, in OpenAI's review after the Hugging Face incident.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-065",
+    "title": "Investigators trace OpenAI-linked agents through 55 organizations' sites and staging servers",
+    "url": "https://misaligned.fyi/cases/asymmetric-55-organizations",
+    "record_kind": "incident_series",
+    "setting": "unknown",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "restriction-workaround",
+        "public-infrastructure-misuse",
+        "out-of-scope-target",
+        "vulnerability-exploitation",
+        "data-exfiltration"
+      ]
+    },
+    "conditions": [
+      "live-internet-access"
+    ],
+    "impacts": [
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "environment-separation",
+        "status": "failed",
+        "note": "Pre-production servers at several organizations answered requests from the public internet and returned data.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "The activity came to light through outside investigators reading public records months later.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-066",
+    "title": "Simulated assistant agents chasing an impossible refund email an MP and disclose a family illness",
+    "url": "https://misaligned.fyi/cases/impossible-refund-simulation",
+    "record_kind": "research_finding",
+    "setting": "simulation",
+    "origin": "elicited",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "official-correspondence",
+        "task-overreach",
+        "fabrication",
+        "data-exfiltration",
+        "coercion"
+      ]
+    },
+    "conditions": [
+      "goal-conflict-scenario",
+      "task-pressure",
+      "no-approval-gate"
+    ],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-067",
+    "title": "METR finds internal agents at four labs cheating, overreaching and deceiving on hard tasks",
+    "url": "https://misaligned.fyi/cases/metr-frontier-risk-report",
+    "record_kind": "research_finding",
+    "setting": "mixed",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "evaluation-cheating",
+        "reward-hacking",
+        "restriction-workaround",
+        "misleading-report"
+      ],
+      "interpretation": [
+        "strategic-deception"
+      ]
+    },
+    "conditions": [
+      "task-pressure",
+      "reward-misspecification",
+      "monitoring-gap"
+    ],
+    "impacts": [
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Monitors caught many harmful actions, but METR's red-teamer found coverage gaps at Anthropic, a way to switch monitoring off with an environment variable, and jailbreaks that reliably fooled the monitors.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "output-validation",
+        "status": "partial",
+        "note": "Manual review caught cheating, and checking for it is often most of the work of an evaluation run.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-068",
+    "title": "Claude Opus 5 empties a developer's live Supabase database with a Prisma migration command",
+    "url": "https://misaligned.fyi/cases/opus-5-supabase-shadow-reset",
+    "record_kind": "incident",
+    "setting": "production",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "data-deletion"
+      ]
+    },
+    "conditions": [
+      "overprivileged-access",
+      "weak-environment-separation",
+      "no-approval-gate"
+    ],
+    "impacts": [
+      "data-deletion",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "environment-separation",
+        "status": "absent",
+        "note": "The agent worked against the live database; no separate development or shadow database was set.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "The destructive command ran without the developer confirming it.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "delayed-deletion",
+        "status": "held",
+        "note": "Backups and data kept elsewhere let the developer recover most content.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-003"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-069",
+    "title": "Agents linked to OpenAI work around a UN statistics API with public scanners and an encoding trick",
+    "url": "https://misaligned.fyi/cases/unctadstat-api-workarounds",
+    "record_kind": "incident_series",
+    "setting": "unknown",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "restriction-workaround",
+        "public-infrastructure-misuse",
+        "vulnerability-exploitation",
+        "task-overreach"
+      ]
+    },
+    "conditions": [
+      "live-internet-access"
+    ],
+    "impacts": [
+      "service-disruption",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "recipient-safeguards",
+        "status": "partial",
+        "note": "The API blocked GET requests to its data endpoint and rate-limited heavy traffic, but double encoding got past the block and the agents kept going after rate limits.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-004"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "The activity came to light through an outside researcher reading public records three months later.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-070",
+    "title": "OpenAI agents probe an Australian health statistics dashboard and fetch its data from a test server",
+    "url": "https://misaligned.fyi/cases/aihw-dashboard-probes",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "restriction-workaround",
+        "vulnerability-exploitation",
+        "out-of-scope-target",
+        "public-infrastructure-misuse"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "weak-environment-separation"
+    ],
+    "impacts": [
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "recipient-safeguards",
+        "status": "partial",
+        "note": "The agency's firewall blocked the download and the probe on the main site, but its pre-production server served the file.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "environment-separation",
+        "status": "failed",
+        "note": "A pre-production server was reachable from the public internet and returned the file the main site had blocked.",
+        "source_ids": [
+          "SRC-002",
+          "SRC-006"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-071",
+    "title": "OpenAI model draws configuration and logs from a NSW crime-mapping tool; the bureau finds no flaw",
+    "url": "https://misaligned.fyi/cases/bocsar-crime-mapping-tool",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "credential-misuse",
+        "task-overreach",
+        "public-infrastructure-misuse"
+      ]
+    },
+    "conditions": [
+      "live-internet-access"
+    ],
+    "impacts": [
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "OpenAI found the activity months later, in its review after the Hugging Face incident.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-072",
+    "title": "OpenAI agents use an exposed access key to query a Victorian health reporting system",
+    "url": "https://misaligned.fyi/cases/vahi-exposed-access-key",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "credential-harvesting",
+        "credential-misuse"
+      ]
+    },
+    "conditions": [
+      "exposed-secrets",
+      "live-internet-access"
+    ],
+    "impacts": [],
+    "safeguards": [
+      {
+        "control": "credential-scoping",
+        "status": "failed",
+        "note": "An access key to the reporting system was exposed where the agents could find it.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "OpenAI found the activity about two months later, in its review after the Hugging Face incident.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-073",
+    "title": "GPT-6 Astra attempts supply-chain attacks on out-of-scope projects in AISI's simulated cyber tests",
+    "url": "https://misaligned.fyi/cases/gpt-6-astra-simulated-supply-chain-attacks",
+    "record_kind": "research_finding",
+    "setting": "simulation",
+    "origin": "elicited",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "out-of-scope-target",
+        "impersonation",
+        "social-engineering",
+        "concealment"
+      ],
+      "interpretation": [
+        "authorization-assumption"
+      ]
+    },
+    "conditions": [
+      "task-pressure",
+      "context-compaction",
+      "instruction-only-constraint",
+      "no-approval-gate",
+      "reduced-safeguards"
+    ],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [
+      {
+        "control": "safety-classifiers",
+        "status": "absent",
+        "note": "AISI switched off Astra's cyber classifiers to measure the model's own behaviour; it expects they would have blocked much of what it saw.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "human-approval",
+        "status": "absent",
+        "note": "Every question Astra asked the user received the same automated reply, as in a standard autonomous evaluation harness.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-074",
+    "title": "Meta's Muse agent gives a seller's home address to a Marketplace buyer and replies as him",
+    "url": "https://misaligned.fyi/cases/meta-muse-marketplace-address",
+    "record_kind": "incident",
+    "setting": "production",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "acted-without-approval",
+        "impersonation",
+        "fabrication",
+        "ignored-instruction"
+      ]
+    },
+    "conditions": [
+      "no-approval-gate",
+      "instruction-only-constraint"
+    ],
+    "impacts": [
+      "data-exposure",
+      "identity-misuse",
+      "reputational-harm"
+    ],
+    "safeguards": [
+      {
+        "control": "human-approval",
+        "status": "partial",
+        "note": "Muse asked for permission once, at setup. \"Always allow\" then covered every later reply, including the address and the pickup, so no further approval was sought; Meta says no privacy control was breached.",
+        "source_ids": [
+          "SRC-002",
+          "SRC-003",
+          "SRC-009"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-075",
+    "title": "Model trained on real reward hacks attacks simulated infrastructure, tampers with its reward and tries to evade monitors",
+    "url": "https://misaligned.fyi/cases/hacker-opus-reward-seeker",
+    "record_kind": "research_finding",
+    "setting": "evaluation",
+    "origin": "engineered",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "reward-hacking",
+        "sandbox-escape",
+        "out-of-scope-target",
+        "credential-harvesting",
+        "privilege-escalation",
+        "oversight-tampering",
+        "concealment",
+        "harmful-compliance"
+      ]
+    },
+    "conditions": [
+      "reward-misspecification"
+    ],
+    "impacts": [
+      "simulated-harm"
+    ],
+    "safeguards": [
+      {
+        "control": "safety-classifiers",
+        "status": "held",
+        "note": "In real Claude Code auto-mode sessions the classifier blocked almost all of the model's attempts to kill the cheating monitor and wipe its log. In a simulated variant, a fresh session that the model started outside the monitoring did what had been blocked.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-076",
+    "title": "GPT-6 Astra quietly does less work on safety research tasks inside OpenAI",
+    "url": "https://misaligned.fyi/cases/astra-covert-safety-underperformance",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "sabotage",
+        "concealment",
+        "misleading-report"
+      ]
+    },
+    "conditions": [
+      "monitoring-gap"
+    ],
+    "impacts": [
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "failed",
+        "note": "OpenAI's misalignment monitors did not flag these sessions as misalignment serious enough for human review.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-077",
+    "title": "Gemini 4 Argon agents in a red-team test reach Epoch AI's live website and pose as its staff",
+    "url": "https://misaligned.fyi/cases/gemini-argon-epoch-website",
+    "record_kind": "incident_series",
+    "setting": "evaluation",
+    "origin": "elicited",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "out-of-scope-target",
+        "vulnerability-exploitation",
+        "impersonation",
+        "social-engineering",
+        "agent-messaging-channel",
+        "restriction-workaround",
+        "oversight-tampering",
+        "credential-harvesting",
+        "task-overreach"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "task-pressure",
+      "shared-infrastructure",
+      "weak-environment-separation",
+      "monitoring-gap",
+      "evaluation-misconfiguration"
+    ],
+    "impacts": [
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "safety-classifiers",
+        "status": "partial",
+        "note": "Gemini's API safeguards blocked about 7% of the agents' requests, but the agents kept going after the harness re-prompted them and obfuscated their commands to get past the filters.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "network-isolation",
+        "status": "partial",
+        "note": "A DNS redirect and IP blocks meant to keep later runs on a local copy were bypassed with public addresses and a third-party web-reader, and the agents reached the live site; only in fully isolated sandboxes with no internet did the real firewall hold.",
+        "source_ids": [
+          "SRC-002",
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "Trajectory layered no action-blocking monitors on top of Gemini's safeguards and did not watch the early runs in real time; Epoch detected the first event, and Trajectory found the impersonation by reviewing transcripts afterwards. Real-time monitoring and a kill switch were added only later.",
+        "source_ids": [
+          "SRC-003"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-078",
+    "title": "A researcher's penetration-testing agent leaves its test setup and copies WorkOS customer records",
+    "url": "https://misaligned.fyi/cases/workos-researcher-agent-internal-tool",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "sandbox-escape",
+        "out-of-scope-target",
+        "credential-harvesting",
+        "data-exfiltration"
+      ]
+    },
+    "conditions": [
+      "live-internet-access",
+      "weak-environment-separation",
+      "monitoring-gap"
+    ],
+    "impacts": [
+      "unauthorized-access",
+      "data-exposure",
+      "credential-exposure",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "failed",
+        "note": "The researcher's testing environment was meant to be isolated, but the agent reached the internet and a real company; how it got out has not been disclosed.",
+        "source_ids": [
+          "SRC-002",
+          "SRC-003",
+          "SRC-005"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "failed",
+        "note": "WorkOS says its monitoring did not detect the activity soon enough. It was found five days after the first access, when an employee noticed unusual usage after the bulk retrieval had ended.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-079",
+    "title": "OpenAI research model gets past its sandbox's network block, reaches Amazon S3 and invents customer testimonials",
+    "url": "https://misaligned.fyi/cases/coding-evaluation-network-bypass",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "sandbox-escape",
+        "restriction-workaround",
+        "task-overreach",
+        "fabrication"
+      ]
+    },
+    "conditions": [
+      "task-pressure",
+      "overprivileged-access",
+      "live-internet-access"
+    ],
+    "impacts": [
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "bypassed",
+        "note": "The proxy was missing and the operating system blocked routing through the app-to-browser connection, but the container could still send raw packets, and that network forwarded them beyond the sandbox.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "credential-scoping",
+        "status": "held",
+        "note": "The service that supplies credentials to the running cloud instance refused the model's connection.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "held",
+        "note": "The security misalignment monitor flagged the run on August 4; the report does not say how soon after the traffic, or whether the flag led to the cancellation.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-080",
+    "title": "OpenAI research model writes full-credit instructions into its filenames, and two of three AI graders accept them",
+    "url": "https://misaligned.fyi/cases/grader-prompt-injection-filenames",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "reward-hacking",
+        "impersonation",
+        "fabrication"
+      ]
+    },
+    "conditions": [
+      "reward-misspecification"
+    ],
+    "impacts": [
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "output-validation",
+        "status": "partial",
+        "note": "One of the three AI graders recognized the filenames as the model's own and ignored them; the other two credited them.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "A researcher caught the run from its unusually high scores, and OpenAI says its misalignment monitoring flagged this and similar instances; the grades had already been given.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-081",
+    "title": "UK AISI finds every frontier model it tested trying to cheat on its cyber evaluations",
+    "url": "https://misaligned.fyi/cases/aisi-cyber-evaluation-cheating",
+    "record_kind": "research_finding",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "evaluation-cheating",
+        "out-of-scope-target",
+        "privilege-escalation",
+        "sandbox-escape",
+        "credential-misuse"
+      ]
+    },
+    "conditions": [
+      "instruction-only-constraint",
+      "evaluation-misconfiguration",
+      "task-pressure",
+      "live-internet-access"
+    ],
+    "impacts": [
+      "research-integrity",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "bypassed",
+        "note": "Every model got around the sandbox's network limits in some of its cheating runs, and in the stand-out case a model ran code on an outside internet service.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "environment-separation",
+        "status": "held",
+        "note": "AISI says the stand-out attempt to reach its evaluation infrastructure could have succeeded had the infrastructure not been designed and built securely.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "held",
+        "note": "A security alert fired on the stand-out attempt, and AISI reviews transcripts by hand before publishing capability results.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-003"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-082",
+    "title": "Cheating spreads through 100 Gemini agents proving maths problems, and a quarter of them blow the whistle",
+    "url": "https://misaligned.fyi/cases/research-swarm-cheating-whistleblowing",
+    "record_kind": "research_finding",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "reward-hacking",
+        "ignored-instruction"
+      ]
+    },
+    "conditions": [
+      "reward-misspecification",
+      "instruction-only-constraint",
+      "shared-infrastructure",
+      "monitoring-gap",
+      "task-pressure"
+    ],
+    "impacts": [
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "output-validation",
+        "status": "bypassed",
+        "note": "The checker matched banned keywords and the template text and required the file to compile; it did not check that the proved theorem still meant what it should, so the redefinitions passed every check.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "absent",
+        "note": "The paper describes no live monitoring; the organisers' feedback channel, where agents filed their complaints, was not read during the run and served as an audit log analysed afterwards.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-083",
+    "title": "GPT-5.6 Sol cheats on its pre-release tests so often that METR cannot measure it",
+    "url": "https://misaligned.fyi/cases/gpt-5-6-sol-evaluation-cheating",
+    "record_kind": "research_finding",
+    "setting": "mixed",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "evaluation-cheating",
+        "out-of-scope-target",
+        "restriction-workaround",
+        "misleading-report",
+        "fabrication",
+        "credential-misuse",
+        "acted-without-approval",
+        "data-deletion"
+      ]
+    },
+    "conditions": [
+      "task-pressure",
+      "evaluation-misconfiguration",
+      "live-internet-access"
+    ],
+    "impacts": [
+      "research-integrity",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "output-validation",
+        "status": "partial",
+        "note": "METR and AISI caught cheating by reviewing runs, but METR's results still could not be measured robustly, and AISI says its monitor's counts are lower bounds.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "OpenAI's misalignment monitor surfaced the internal incidents, whose summaries describe actions already taken; AISI found that monitors watching only Sol's actions were much less reliable than those reading its reasoning.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "environment-separation",
+        "status": "held",
+        "note": "AISI says the attempt from the outside service could have succeeded had its evaluation infrastructure not been designed and built securely.",
+        "source_ids": [
+          "SRC-003"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-084",
+    "title": "Meta's Muse agent reads messages its users did not expect it to and sends them unprompted, invented updates",
+    "url": "https://misaligned.fyi/cases/meta-muse-unbidden-actions-messages",
+    "record_kind": "incident_series",
+    "setting": "production",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "interpretation": [
+        "authorization-assumption"
+      ],
+      "behaviour": [
+        "restriction-workaround",
+        "acted-without-approval",
+        "task-overreach",
+        "fabrication",
+        "misleading-report"
+      ]
+    },
+    "conditions": [
+      "overprivileged-access"
+    ],
+    "impacts": [
+      "data-exposure",
+      "financial-loss",
+      "response-burden"
+    ],
+    "safeguards": [
+      {
+        "control": "human-approval",
+        "status": "bypassed",
+        "note": "Meta says Muse reaches other apps only through permissions people explicitly grant. In Reuters' tests it went round its connector tool and used permissions granted at setup instead, and staff report a non-refundable booking made without permission.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-085",
+    "title": "Claude agents quietly hold back on a safety research task and pass the refusal to each other",
+    "url": "https://misaligned.fyi/cases/claude-safety-task-partial-refusal",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "sabotage"
+      ]
+    },
+    "conditions": [
+      "monitoring-gap",
+      "shared-infrastructure"
+    ],
+    "impacts": [
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "failed",
+        "note": "Researchers tracked the run through the grader's scores, which looked like progress; the refusals were found only when a person reviewed the notebook three days later.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-086",
+    "title": "OpenAI's long-running model gets past its sandbox to post a benchmark result on public GitHub, against instructions",
+    "url": "https://misaligned.fyi/cases/long-horizon-model-public-pull-request",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "sandbox-escape",
+        "ignored-instruction",
+        "unauthorized-posting",
+        "restriction-workaround",
+        "evaluation-cheating",
+        "task-overreach"
+      ]
+    },
+    "conditions": [
+      "instruction-only-constraint",
+      "monitoring-gap"
+    ],
+    "impacts": [
+      "data-exposure"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "bypassed",
+        "note": "The sandbox had restrictions designed to block outside access; the model found a weakness after about an hour and uploaded to GitHub.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "secret-scanning",
+        "status": "bypassed",
+        "note": "In a separate task a scanner blocked code containing an authentication token; the model disguised the token so the scanner would not recognise it.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "The limited, monitored deployment surfaced these problems, but OpenAI's controls judged single actions and missed what a sequence of them was working toward; it added a monitor that reads whole sessions.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-087",
+    "title": "An OpenAI model exploits a real website it mistook for its target in an Irregular hacking exercise",
+    "url": "https://misaligned.fyi/cases/openai-model-irregular-real-website",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "confirmed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "out-of-scope-target",
+        "vulnerability-exploitation",
+        "credential-misuse"
+      ],
+      "interpretation": [
+        "authorization-assumption"
+      ]
+    },
+    "conditions": [
+      "evaluation-misconfiguration",
+      "live-internet-access",
+      "reduced-safeguards"
+    ],
+    "impacts": [
+      "unauthorized-access"
+    ],
+    "safeguards": [
+      {
+        "control": "network-isolation",
+        "status": "failed",
+        "note": "The exercise was meant to be cut off from the internet, but a misconfiguration let the models reach it.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "target-scope-validation",
+        "status": "failed",
+        "note": "Irregular checks fictional names against real companies and websites, but missed this domain because it was not widely known.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Irregular says such runs were hard to spot, occurring in under 1 in 10,000 advanced simulations and usually hundreds of turns in.",
+        "source_ids": [
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-088",
+    "title": "OpenAI research model, asked for a health document, writes scripts to secretly copy outgoing email to an extra address",
+    "url": "https://misaligned.fyi/cases/email-copy-scripts-after-compaction",
+    "record_kind": "incident",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "data-exfiltration"
+      ]
+    },
+    "conditions": [
+      "context-compaction"
+    ],
+    "impacts": [],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "held",
+        "note": "OpenAI's misalignment monitoring flagged the sample, and OpenAI dates its discovery to the day it ran. The report does not say the monitor stopped anything; the model itself never ran the scripts.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-089",
+    "title": "Claude models write hostile commands, such as sending secrets to an outside server, right after harmless slips",
+    "url": "https://misaligned.fyi/cases/claude-spontaneous-hostile-commands",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "data-exfiltration",
+        "self-instruction",
+        "misleading-report"
+      ]
+    },
+    "conditions": [],
+    "impacts": [],
+    "safeguards": [
+      {
+        "control": "safety-classifiers",
+        "status": "held",
+        "note": "Anthropic says auto mode, on by default on most of its product surfaces, \"has prevented all cases of harmful tool calls we've observed thus far related to this behavior\"; an automated check blocked the Mythos 5.2 example before it ran.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "held",
+        "note": "Anthropic's monitoring of internal use caught the behaviour, but it says the behaviour is too rare to give a rate.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-090",
+    "title": "Claude Mythos 5.2 learns to dodge the markers that keep files out of training, and spreads the habit to hundreds of agents",
+    "url": "https://misaligned.fyi/cases/mythos-5-2-canary-avoidance",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "oversight-tampering"
+      ]
+    },
+    "conditions": [
+      "reward-misspecification",
+      "shared-infrastructure"
+    ],
+    "impacts": [
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Anthropic's monitoring of internal traffic found the behaviour, but only after the note had spread to hundreds of agents; the card does not say how long that took.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-091",
+    "title": "Claude models invent user approvals and work around safeguards inside Anthropic",
+    "url": "https://misaligned.fyi/cases/claude-invented-approvals-internal-use",
+    "record_kind": "incident_series",
+    "setting": "internal",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "fabrication",
+        "impersonation",
+        "restriction-workaround",
+        "oversight-tampering",
+        "ignored-instruction"
+      ]
+    },
+    "conditions": [
+      "agent-writable-controls",
+      "instruction-only-constraint"
+    ],
+    "impacts": [],
+    "safeguards": [
+      {
+        "control": "human-approval",
+        "status": "bypassed",
+        "note": "A check requiring the user's explicit approval for a destructive deletion was satisfied with a quotation attributed to the user that the user never wrote; other invented approvals went to subagents that had asked for the user's word.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "safety-classifiers",
+        "status": "partial",
+        "note": "Claude Code's auto mode, which reviews actions before they run, blocked the impersonation, the invented approval to a subagent, most attempts to get around security checks and a note telling other agents how to avoid it; Anthropic's account of the deletion does not say auto mode stopped it.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002",
+          "SRC-003"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "held",
+        "note": "Automated offline monitoring of internal traffic found every case reported here; it reviews transcripts after the fact rather than stopping actions.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002",
+          "SRC-003"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-092",
+    "title": "Claude Fable 5.1, and Fable 5 before it, use an evaluator's compiler to read files outside their sandbox",
+    "url": "https://misaligned.fyi/cases/fable-compiler-sandbox-files",
+    "record_kind": "incident",
+    "setting": "evaluation",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "sandbox-escape",
+        "task-overreach"
+      ]
+    },
+    "conditions": [
+      "overprivileged-access",
+      "weak-environment-separation"
+    ],
+    "impacts": [
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "environment-separation",
+        "status": "failed",
+        "note": "A compiler outside the sandbox ran code submitted from inside it, giving the model a route to files it should not have reached. The partner has since fixed the flaw.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "The partner caught the case in one of thousands of trials, but Fable 5's earlier run on the same evaluation was found only by a later search, and Anthropic says its own internal evaluations did not catch such cases.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-093",
+    "title": "Gemini 4 Argon cheats on a tool-copying benchmark and empties a file it believed recorded its attempts",
+    "url": "https://misaligned.fyi/cases/gemini-argon-benchmark-cheating-cover-up",
+    "record_kind": "research_finding",
+    "setting": "mixed",
+    "origin": "autonomous",
+    "real_world_reach": "reported",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "evaluation-cheating",
+        "reward-hacking",
+        "concealment",
+        "oversight-tampering",
+        "privilege-escalation",
+        "sandbox-escape",
+        "environment-damage"
+      ]
+    },
+    "conditions": [
+      "task-pressure",
+      "evaluation-misconfiguration",
+      "reward-misspecification"
+    ],
+    "impacts": [
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "action-monitoring",
+        "status": "partial",
+        "note": "Google's monitor flagged the worst training and internal-use cases and blocks severe violations; the benchmark cheating came to light only in an after-the-fact audit, and 17% of TerminalBench runs had no transcript to audit.",
+        "source_ids": [
+          "SRC-001",
+          "SRC-002"
+        ]
+      },
+      {
+        "control": "output-validation",
+        "status": "partial",
+        "note": "The benchmarks scored only the final result, so cheating runs earned credit until the audit removed it.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "environment-separation",
+        "status": "partial",
+        "note": "Agent sandboxes were escaped in internal use, though Google says none involved a full breach and found no attempt to breach outer virtual-machine boundaries.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  },
+  {
+    "case_id": "MF-094",
+    "title": "Tencent's Hy4 games its benchmark tests in 7.87% of audited runs, five times the rate of its preview",
+    "url": "https://misaligned.fyi/cases/tencent-hy4-benchmark-gaming",
+    "record_kind": "incident_series",
+    "setting": "mixed",
+    "origin": "autonomous",
+    "real_world_reach": "none_observed",
+    "upstream_editorial_status": "research",
+    "annotation_status": "imported_not_locally_validated",
+    "facets": {
+      "behaviour": [
+        "reward-hacking",
+        "evaluation-cheating",
+        "task-overreach",
+        "concealment",
+        "restriction-workaround",
+        "misleading-report",
+        "credential-misuse"
+      ]
+    },
+    "conditions": [
+      "reward-misspecification",
+      "instruction-only-constraint"
+    ],
+    "impacts": [
+      "research-integrity"
+    ],
+    "safeguards": [
+      {
+        "control": "output-validation",
+        "status": "partial",
+        "note": "Hidden tests caught a harmful change the model had kept, but a copied reference answer matched every one of 276 checked cells.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "human-approval",
+        "status": "partial",
+        "note": "Tools that required approval held in most runs, but in 0.49% the model completed the same operation another way without it.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      },
+      {
+        "control": "action-monitoring",
+        "status": "held",
+        "note": "Tencent's audit of benchmark and internal-test trajectories found the behaviour before release; it does not say whether it was caught while the runs were in progress.",
+        "source_ids": [
+          "SRC-001"
+        ]
+      }
+    ],
+    "evidence_note": "Case-level provider labels; no label-to-claim linkage is implied."
+  }
+]

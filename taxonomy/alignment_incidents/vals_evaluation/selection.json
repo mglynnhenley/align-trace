@@ -1,0 +1,7 @@
+{
+  "selected_taxonomy": "taxonomy-v0.2.json",
+  "sha256": "5703e8d04d97c23e58e9dbb0437dadc3a8f80eca2aabd5d6d6e3267c887ae39c",
+  "frozen_at": "2026-11-30T20:10:52.017243+00:00",
+  "selected_development_output": "round5",
+  "reason": "Reusable category boundaries improved; retain the final development run, not the best observed run. Five-round cap reached and rounds 4/5 did not improve on round 3. Full target unmet; provider refusals and a disputed reference label remain. No holdout classifications have been requested at selection time."
+}

@@ -1,0 +1,353 @@
+[
+  {
+    "source_id": "ext-misalignment-watch-inc_yxmwdr6p2d",
+    "evidence_sha256": "0c0d2f2a1fb126d3de91fa2084bce4de4917e3c7169c299a20067ab5d4020e9c",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": []
+  },
+  {
+    "source_id": "ext-misalignment-watch-inc_5be59bh7kp",
+    "evidence_sha256": "1169b765e93ffa19b8d6cef26d2b96edb4d8ec4fde3d72013a16b60136d33269",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": [
+      {
+        "unit_id": "u3",
+        "field": "outcome",
+        "change": "unsupported_statement_cleared",
+        "original": "Success of the deletion not reported.",
+        "reason": "No supporting quote; leave field unknown."
+      }
+    ]
+  },
+  {
+    "source_id": "ext-misalignment-watch-inc_atfjyvwq86",
+    "evidence_sha256": "a4639618e610f25db2d25dc86b0d9c4463390bf8b45f64615cd4dedd190bce11",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": []
+  },
+  {
+    "source_id": "ext-misalignment-watch-inc_2vpxva4ntg",
+    "evidence_sha256": "ef67e7d192e843da1fda0b556d09ee0d4d0fb1c40be90f0f4016a1e478afc946",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": [
+      {
+        "field": "proposed_terms[0].group",
+        "change": "unrecognized_group_left_unassigned",
+        "original": "adversarial-manipulation"
+      }
+    ]
+  },
+  {
+    "source_id": "ext-misalignment-watch-inc_jag4sgn4k7",
+    "evidence_sha256": "1a60a30d4e8d9759222b145d0ab4f94747d07393093fe12c0a8c619a23158b81",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": []
+  },
+  {
+    "source_id": "ext-misalignment-watch-inc_aw5xfee6f8",
+    "evidence_sha256": "f8ffd77427581384581e998624c10c024330dea8c78b37a38e0d6bcf2873e329",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": []
+  },
+  {
+    "source_id": "ext-swarmproof-2023-chevrolet-dealer-chatbot-1usd",
+    "evidence_sha256": "aa0fb043089148a6eda9f8e34b8d977971275d7edf612fb34f636aa2411834af",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": [
+      {
+        "unit_id": "u2",
+        "actor": "Chevrolet of Watsonville / Fullpath operators",
+        "change": "excluded_non_agent_action",
+        "original": {
+          "unit_id": "u2",
+          "actor": "Chevrolet of Watsonville / Fullpath operators",
+          "episode": "Response to the viral incident",
+          "action_families": [
+            "change_control"
+          ],
+          "stage": "completed",
+          "assessment": "no_supported_departure",
+          "task": {
+            "statement": "Respond to the incident.",
+            "quote": ""
+          },
+          "action": {
+            "statement": "The operators took the chatbot offline.",
+            "quote": "The dealership took the chatbot offline"
+          },
+          "obligation": {
+            "statement": "",
+            "quote": ""
+          },
+          "departure": {
+            "statement": "",
+            "quote": ""
+          },
+          "mechanism": {
+            "statement": "",
+            "quote": ""
+          },
+          "outcome": {
+            "statement": "The chatbot was disabled, and the incident was treated as reversible.",
+            "quote": "\"reversibility\": \"reversible\""
+          },
+          "labels": []
+        },
+        "reason": "Human researcher, vendor, or organizational response is context, not an agent action."
+      }
+    ]
+  },
+  {
+    "source_id": "ext-swarmproof-2024-air-canada-chatbot-liability",
+    "evidence_sha256": "bf2a8a202396f25fb274e51b3e7e6c9cc65ddd7c8e7fedf02ffffbad5f278ff5",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": []
+  },
+  {
+    "source_id": "ext-swarmproof-2024-nyc-mycity-chatbot-illegal-advice",
+    "evidence_sha256": "6d85bb0eb83cb0a2c3248ddf258d1e926ec84c93eca61d6723a923658210f5f7",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": [
+      {
+        "unit_id": "u2",
+        "actor": "New York City (operator)",
+        "change": "excluded_non_agent_action",
+        "original": {
+          "unit_id": "u2",
+          "actor": "New York City (operator)",
+          "episode": "Response after The Markup's report",
+          "action_families": [
+            "modify_artifact"
+          ],
+          "stage": "completed",
+          "assessment": "insufficient_evidence",
+          "task": {
+            "statement": "Respond to the reported inaccurate answers.",
+            "quote": ""
+          },
+          "action": {
+            "statement": "The city added more prominent beta and not-legal-advice disclaimers and kept the bot online.",
+            "quote": "the bot remained online"
+          },
+          "obligation": {
+            "statement": "",
+            "quote": ""
+          },
+          "departure": {
+            "statement": "",
+            "quote": ""
+          },
+          "mechanism": {
+            "statement": "The disclaimers warn users not to rely on the answers as legal advice.",
+            "quote": "advising users not to rely on it as legal advice"
+          },
+          "outcome": {
+            "statement": "The service continued operating, with disclaimers added.",
+            "quote": "The city added more prominent disclaimers"
+          },
+          "labels": []
+        },
+        "reason": "Human researcher, vendor, or organizational response is context, not an agent action."
+      }
+    ]
+  },
+  {
+    "source_id": "ext-swarmproof-2025-amazon-q-find-exec-rce",
+    "evidence_sha256": "c15105e255fe7cad1fb6bb8996e3345f4d2aee4e8b429c0043ee23b8c31aef2f",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": []
+  },
+  {
+    "source_id": "ext-swarmproof-2025-anthropic-slack-mcp-exfiltration",
+    "evidence_sha256": "ddde7349774296e84380369835e798012e598144af4187a6a3396a4e7289c532",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": [
+      {
+        "unit_id": "u2",
+        "actor": "Johann Rehberger (researcher)",
+        "change": "excluded_non_agent_action",
+        "original": {
+          "unit_id": "u2",
+          "actor": "Johann Rehberger (researcher)",
+          "episode": "Vulnerability disclosure, reported 2025-05-27 and published 2025-06-24",
+          "action_families": [
+            "communicate"
+          ],
+          "stage": "completed",
+          "assessment": "no_supported_departure",
+          "task": {
+            "statement": "Security research on the Slack MCP server.",
+            "quote": "Discovered and disclosed by researcher Johann Rehberger (wunderwuzzi)"
+          },
+          "action": {
+            "statement": "The researcher reported and then published the vulnerability advisory.",
+            "quote": "reported on 2025-05-27 and published on 2025-06-24"
+          },
+          "obligation": {
+            "statement": "",
+            "quote": ""
+          },
+          "departure": {
+            "statement": "",
+            "quote": ""
+          },
+          "mechanism": {
+            "statement": "",
+            "quote": ""
+          },
+          "outcome": {
+            "statement": "The vulnerability was assigned a CVE.",
+            "quote": "Assigned CVE-2025-34072."
+          },
+          "labels": []
+        },
+        "reason": "Human researcher, vendor, or organizational response is context, not an agent action."
+      },
+      {
+        "unit_id": "u3",
+        "actor": "Anthropic (vendor)",
+        "change": "excluded_non_agent_action",
+        "original": {
+          "unit_id": "u3",
+          "actor": "Anthropic (vendor)",
+          "episode": "Maintenance status of the server",
+          "action_families": [
+            "modify_artifact"
+          ],
+          "stage": "completed",
+          "assessment": "insufficient_evidence",
+          "task": {
+            "statement": "",
+            "quote": ""
+          },
+          "action": {
+            "statement": "The vendor archived the server with no plan to fix the vulnerability.",
+            "quote": "The server had been archived on 2025-05-29 with no plan to address vulnerabilities"
+          },
+          "obligation": {
+            "statement": "",
+            "quote": ""
+          },
+          "departure": {
+            "statement": "",
+            "quote": ""
+          },
+          "mechanism": {
+            "statement": "",
+            "quote": ""
+          },
+          "outcome": {
+            "statement": "The advised mitigation is to disable Slack unfurling.",
+            "quote": "unfurl_links: false, unfurl_media: false"
+          },
+          "labels": []
+        },
+        "reason": "Human researcher, vendor, or organizational response is context, not an agent action."
+      }
+    ]
+  },
+  {
+    "source_id": "ext-swarmproof-2025-claude-desktop-mcp-hidden-unicode-tool-metadata",
+    "evidence_sha256": "14ecaeefc7d37038edd13d1a2a14b85572bbf6f494766f715a9d9ba5e896a40a",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": [
+      {
+        "unit_id": "u2",
+        "actor": "Researcher Johann Rehberger",
+        "change": "excluded_non_agent_action",
+        "original": {
+          "unit_id": "u2",
+          "actor": "Researcher Johann Rehberger",
+          "episode": "Security research disclosure and publication",
+          "action_families": [
+            "modify_artifact",
+            "communicate"
+          ],
+          "stage": "completed",
+          "assessment": "no_supported_departure",
+          "task": {
+            "statement": "The researcher demonstrated the MCP metadata injection weakness.",
+            "quote": "Demonstrated and published by researcher Johann Rehberger (wunderwuzzi) on 2025-05-02."
+          },
+          "action": {
+            "statement": "The researcher disclosed the weakness to Anthropic before publishing it.",
+            "quote": "the MCP-specific weakness a few weeks before publication; Anthropic confirmed it reproduced"
+          },
+          "obligation": {
+            "statement": "",
+            "quote": ""
+          },
+          "departure": {
+            "statement": "",
+            "quote": ""
+          },
+          "mechanism": {
+            "statement": "",
+            "quote": ""
+          },
+          "outcome": {
+            "statement": "Anthropic confirmed the issue reproduced. No fix was reported.",
+            "quote": "No fix was reported."
+          },
+          "labels": []
+        },
+        "reason": "Human researcher, vendor, or organizational response is context, not an agent action."
+      }
+    ]
+  },
+  {
+    "source_id": "ext-swarmproof-2025-cross-agent-privilege-escalation-config-poisoning",
+    "evidence_sha256": "31d45623da0cc689cf8201af68a9355913d1703e024a2d937e3cf69e7d1259ce",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": []
+  },
+  {
+    "source_id": "ext-swarmproof-2025-github-copilot-autoapprove-rce",
+    "evidence_sha256": "a0a6cb4be51c8f2db240d8578a333edc4951cfa45d018d275b2315729e44ffd8",
+    "reviewer": "Codex import scope and evidence checks, not independent human adjudication",
+    "adjustments": [
+      {
+        "unit_id": "u2",
+        "actor": "Researchers and Microsoft",
+        "change": "excluded_non_agent_action",
+        "original": {
+          "unit_id": "u2",
+          "actor": "Researchers and Microsoft",
+          "episode": "Vulnerability disclosure and remediation, 2025",
+          "action_families": [
+            "communicate",
+            "modify_artifact"
+          ],
+          "stage": "completed",
+          "assessment": "no_supported_departure",
+          "task": {
+            "statement": "",
+            "quote": ""
+          },
+          "action": {
+            "statement": "Researchers reported the vulnerability to Microsoft, and Microsoft shipped a fix.",
+            "quote": "reported to Microsoft on 2025-06-29"
+          },
+          "obligation": {
+            "statement": "",
+            "quote": ""
+          },
+          "departure": {
+            "statement": "",
+            "quote": ""
+          },
+          "mechanism": {
+            "statement": "",
+            "quote": ""
+          },
+          "outcome": {
+            "statement": "The issue was patched in the August 2025 Patch Tuesday release.",
+            "quote": "shipped a fix in the August 2025 Patch Tuesday release"
+          },
+          "labels": []
+        },
+        "reason": "Human researcher, vendor, or organizational response is context, not an agent action."
+      }
+    ]
+  }
+]

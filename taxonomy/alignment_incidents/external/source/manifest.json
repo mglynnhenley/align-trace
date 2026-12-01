@@ -1,0 +1,22 @@
+[
+  {
+    "id": "misalignment-watch",
+    "url": "https://misalignmentwatch.com/data/incidents.json",
+    "resolved_url": "https://misalignmentwatch.com/data/incidents.json",
+    "terms_url": "https://misalignmentwatch.com/data",
+    "license": "Free to use with attribution; original reports retain publisher rights",
+    "sha256": "1e5470972383c908ed864a7585a21b4c41539abf67480d2918dd909c05014791",
+    "retrieved_at": "2026-11-30T23:10:33.129894+00:00",
+    "bytes": 440345
+  },
+  {
+    "id": "swarmproof",
+    "url": "https://raw.githubusercontent.com/swarmproof/agent-postmortems/5eca1e12c03f9a739d36d66f223a495286e744e7/export/incidents.json",
+    "resolved_url": "https://raw.githubusercontent.com/swarmproof/agent-postmortems/5eca1e12c03f9a739d36d66f223a495286e744e7/export/incidents.json",
+    "terms_url": "https://github.com/swarmproof/agent-postmortems/blob/5eca1e12c03f9a739d36d66f223a495286e744e7/LICENSE-DATA",
+    "license": "CC-BY-4.0",
+    "sha256": "8b7f6b9a929bf80913cc9d3e8e1a6a22af82a8910ca6f69d174d90988996b3a7",
+    "retrieved_at": "2026-11-30T23:10:33.821831+00:00",
+    "bytes": 1527570
+  }
+]

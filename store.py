@@ -60,6 +60,13 @@ CREATE TABLE IF NOT EXISTS incident_review_facts (
     incident_id TEXT PRIMARY KEY REFERENCES incidents(id) ON DELETE CASCADE,
     data TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS incident_classifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    incident_id TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+    input_revision INTEGER NOT NULL, result_revision INTEGER NOT NULL,
+    data TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS classifications_incident ON incident_classifications(incident_id, id);
 CREATE INDEX IF NOT EXISTS incidents_status ON incidents(status, created_at);
 CREATE INDEX IF NOT EXISTS drafts_evidence ON drafts(evidence_id);
 """
@@ -80,6 +87,42 @@ def init():
         db.execute("BEGIN IMMEDIATE")
         if not any(row["name"] == "case_specific" for row in db.execute("PRAGMA table_info(incident_sources)")):
             db.execute("ALTER TABLE incident_sources ADD COLUMN case_specific INTEGER NOT NULL DEFAULT 0")
+        if not any(row["name"] == "classification_source" for row in db.execute("PRAGMA table_info(incidents)")):
+            db.execute("ALTER TABLE incidents ADD COLUMN classification_source TEXT NOT NULL DEFAULT 'legacy'")
+        backfill_suggested_labels(db)
+
+
+def suggested_labels(catalog, suggestions):
+    """Return unique suggested IDs belonging to the incident's pinned taxonomy."""
+    if not isinstance(suggestions, dict):
+        return ([], [])
+    result = []
+    for collection, id_field in (('types', 'Type ID'), ('circumstances', 'Circumstance ID')):
+        valid = {row[id_field] for row in catalog.get(collection, [])}
+        candidates = suggestions.get(collection, [])
+        if not isinstance(candidates, list):
+            candidates = []
+        result.append(list(dict.fromkeys(
+            item['id'] for item in candidates
+            if isinstance(item, dict) and isinstance(item.get('id'), str) and item['id'] in valid
+        )))
+    return tuple(result)
+
+
+def backfill_suggested_labels(db):
+    """Classify untouched legacy intake without changing review decisions or revisions."""
+    catalogs = {}
+    rows = db.execute("SELECT * FROM incidents WHERE status='pending' AND revision=0").fetchall()
+    for row in rows:
+        if json.loads(row['type_ids']) != [] or json.loads(row['circumstance_ids']) != []:
+            continue
+        version = row['catalog_version']
+        if version not in catalogs:
+            catalogs[version] = catalog_at(db, version)
+        types, circumstances = suggested_labels(catalogs[version], json.loads(row['suggestions']))
+        if types or circumstances:
+            db.execute("UPDATE incidents SET type_ids=?, circumstance_ids=? WHERE id=?",
+                       (json.dumps(types), json.dumps(circumstances), row['id']))
 
 
 def install(db, catalog):

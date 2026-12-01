@@ -1,10 +1,18 @@
 # AlignTrace
 
+The current interface focuses on developing and displaying a behaviour taxonomy. **Add data** accepts pasted text, text files, or a public web link. Save a source, then analyze it to suggest existing categories and evidence-backed additions. **Behaviour taxonomy** defaults to neutral action families, with Alignment patterns, All patterns, Evidence, and Proposed changes views. Each new extraction separates task, action, obligation, departure, mechanism and outcome with field-specific evidence. See the [action model and eight-case pilot](taxonomy/alignment_incidents/ACTION_MODEL.md). The packaged taxonomy and supporting examples load without a workbook or model call.
+
+Two additional public catalogs are now preloaded: AI Misalignment Watch and SwarmProof Agent Postmortems (372 source records). Database filters, extraction status and shared-report warnings distinguish imported accounts from reviewed examples. See the [import report and reuse credits](taxonomy/alignment_incidents/external/README.md).
+
+New sources are saved in the workspace SQLite database. Analysis sends the source text and category definitions to the configured model provider (credentials must be in the server environment). Supporting quotations are checked against the saved source; model suggestions remain visibly unreviewed, and proposed categories do not overwrite the established taxonomy. Task mining, eval workflows, and other workbench features are deferred and absent from navigation.
+
+The sections below document the retained workbench components. Workbook import is only needed for those components, not the current two-page interface.
+
 AlignTrace is Sonata Labs’ task-mining workbench. It connects evidence of misalignment, the conditions in which it appeared, and real-world tasks worth evaluating. Its primary output is a short list of ideas for long-horizon alignment evals.
 
 - The Google workbook supplies the types, circumstances, relationships, findings, sources, terminology, and research gaps. Edit the workbook and use **Sync workbook** to import a validated revision. **Export taxonomy** downloads a stable JSON snapshot under that revision for tracking in Git. Existing submissions and drafts keep their original taxonomy revision.
 - SQLite stores submissions, reviews, taxonomy revisions, and eval drafts. The evidence ledger combines new submissions with reference findings. Exports include accepted submissions as CSV and eval drafts as JSONL.
-- Routing suggests labels from workbook terms and phrase matches. Reviewers confirm the labels. Drafts include a synthetic treatment, a matched control, observable expected behavior, and scoring. They require eval author review and fixture implementation before execution.
+- Routing automatically assigns labels from workbook terms and phrase matches; imported Vals incidents use their curated labels. Labels remain editable, and unmatched incidents stay unclassified. Classification does not accept an incident for export or downstream workflows. Drafts include a synthetic treatment, a matched control, observable expected behavior, and scoring. They require eval author review and fixture implementation before execution.
 - **Extract from link** reads public website pages and articles, including the HTML version of arXiv papers. It ranks candidate passages, preserves section links where available, and sends only selected passages to the review queue.
 - **Check incident sources** in the evidence ledger queues the bundled Vals reports and up to eight recent cases from the misaligned.fyi feed. Repeated reports with the same case URL are grouped with their linked excerpts and dates. Reviewers can save the assigned task, expected and observed behaviour, outcome, and unknowns in **Incident facts**. The published source and the reviewer’s contributing-condition hypothesis are recorded separately.
 - **Industry ideas** is a shared feed of submitted scenario premises. Add an industry, title, brief, and optional source. **Find related tasks** uses it as a starting point and preserves the idea's origin.
@@ -21,7 +29,7 @@ All signed-in Devin organization members who can open the App share the workspac
 python -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python app.py import-workbook
-.venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 2 --threads 4 'app:app'
+.venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 2 --threads 4 --timeout 300 'app:app'
 ```
 
 Set `ALIGNTRACE_DB` to place SQLite on a persistent volume. The default is `~/.local/share/aligntrace/aligntrace.sqlite3`. Keep the database outside the working tree and back it up with SQLite's backup API. Devin Apps supplies organization sign-in through its proxy. A shared self-hosted deployment needs its own authenticating proxy.
@@ -29,6 +37,52 @@ Set `ALIGNTRACE_DB` to place SQLite on a persistent volume. The default is `~/.l
 For an existing deployment, run `.venv/bin/python -c "import store; store.init()"` before restarting to apply additive schema changes. If the workspace has no workbook, use **Sync workbook** from Taxonomy or run the import command above.
 
 Run the workflow tests with `.venv/bin/python -m unittest discover -s tests -v`. GitHub Actions runs the same credential-free suite on pull requests.
+
+## Agent classification and judge
+
+Auto-classify requires an OpenRouter key in the **server process environment**: set `OPENROUTER_API_KEY` or `ALIGNTRACE_OPENROUTER_API_KEY`, then restart the server and reload the page. The AlignTrace-specific variable takes precedence when both are set. A key set in another terminal or added to a `.env` file is not automatically loaded by the run command above. Without a key, the button is disabled and explains the setup needed; initial rule-based labels still work.
+
+**Auto-classify** in the evidence ledger runs a classifier agent on pending incidents matching the current filters, one incident at a time. Each incident also has its own Auto-classify button. The agent uses the incident’s pinned taxonomy and saved source evidence, with up to three model rounds and read-only tools for inspecting complete sources and taxonomy definitions. Each assigned type or circumstance must include a valid ID and an exact supporting source quote. Initial intake labels still come from rules or curated Vals labels; the button performs agent analysis.
+
+A separate judge model call examines the classification against the same evidence and taxonomy. It records a verdict, evidence-linked findings, and classifier-prompt recommendations under **Agent assessment**. The judge is a fallible critique, not an approval gate. Recommendations are stored for later improvements; they do not automatically rewrite prompts or train a model. Classifier and judge use the configured OpenRouter model in separate requests with separate instructions.
+
+Reward-related results also run the reward-hacking extraction. Classification and any successful enrichment are saved even if the judge or reward extraction fails, with errors retained for retry. A failed classifier or a concurrent edit leaves existing labels intact. Reviewed incidents and manual corrections are protected from automatic reclassification. The classification source is tracked as rules, curated, agent, human, or legacy.
+
+Run `store.init()` before restarting an existing deployment. It adds classification history and origin tracking. History retains the input source snapshot, taxonomy version, classification, judge findings, errors, and generation metadata. This data can include private incident evidence. Provider requests contain saved evidence and context, not review notes or prior curated label answers. Existing cassette recording/replay applies to these requests.
+
+API: `POST /api/incidents/<id>/classify` takes the current `revision`; `POST /api/incidents/classify` takes a single-element `incident_ids` array and returns the outcome (the UI sequences these requests for the filtered group); `POST /api/incidents/<id>/judge` takes the current `revision` and reruns just the judge against the latest non-stale classification. Incident detail includes `classification_analysis` and `classification_locked`. Calls are synchronous and can take several minutes for classification, reward extraction, and judging; the run command uses a 300-second worker timeout. No scheduler or automatic prompt-promotion loop is installed.
+
+## Incident profiles and documentation sorting
+
+Each incident is sorted by how well its sources document it:
+
+| Group | Rule |
+|---|---|
+| **Detailed** | Setting, task, actions taken, conditions, and outcome are all recorded. |
+| **Partially documented** | Actions are recorded; one or more of the other core facts is missing. |
+| **Lead only** | No recorded actions: the sources report a result or allegation without saying what the agent did. |
+| **Conflicting accounts** | A conflict between sources is recorded. This takes precedence over the other groups. |
+| **Not yet profiled** | No profile has run and no core facts were entered. |
+
+The group is computed deterministically from the saved incident facts on every read; it is not stored or chosen by the model. The ledger shows the group per incident with filter chips and counts, and the incident view lists the missing facts.
+
+**Profile & sort** (ledger, for unprofiled incidents in the current filters) and **Profile incident** (incident view) make one model call per incident. The model fills setting, task, expected behaviour, actions taken, conditions, outcome, and conflicts, each with an exact source quote that code checks against the saved evidence, context, and coverage excerpts. It also lists the specific missing information. Unsupported fields stay blank. Profiling never overwrites a fact a person entered or edited; a refreshed profile only replaces values the previous profile wrote. It does not change labels, review status, or the classification lock. Requests include the saved evidence, context, and coverage excerpts, never review notes, labels, or curated Vals patterns.
+
+`python app.py profile-incidents` profiles every unprofiled incident from the command line. `POST /api/incidents/<id>/profile` takes `{"revision": <current revision>}` and returns the updated record with `documentation: {status, missing}`. Reviewers can edit `conditions` and `conflicts` like the other incident facts. No schema migration is needed.
+
+Quote matching proves the text exists in the sources, not that it supports the field. Thin records are sorted as such, not enriched: profiling reads only what is already saved.
+
+## Reward-hacking incident details
+
+Incidents labeled `T001` or `T002` show **Reward hacking details**: intended objective, reward or success signal, observed optimization target, undesirable behavior, enabling conditions, and outcome. These optional fields are stored inside the existing incident facts; no schema migration is needed. Saved details remain available after labels change. Blank fields mean the evidence does not establish the detail, and the optimization target is an interpretation of observed behavior rather than a claim about internal intent.
+
+With the model provider configured, newly saved reward-labeled incidents automatically receive an evidence-grounded breakdown after intake commits. This applies to pasted evidence, passage imports, Vals imports, and feed discovery. Provider errors retain the incident and its labels and are shown with retry guidance. Repeated imports do not rerun generation. **Analyze reward hacking** remains available to retry or refresh the breakdown; save any pending edits first. Analysis saves details directly without accepting the incident or requiring approval. Analysis sends the saved evidence, context, and public coverage excerpts to the provider, including private content if present in those fields; it excludes review notes, previous fact interpretations, and curated Vals labels/patterns. Recording mode captures these requests as well. The task-mining privacy boundary is unchanged.
+
+The analysis checks each nonempty field against an exact source quote. This verifies quote presence, not that the quote logically supports the interpretation. Unsupported details stay blank; if no reward-hacking evidence is identified, existing details are retained. A successful analysis replaces the previous breakdown. Concurrent edits reject stale analysis results.
+
+Run the existing `store.init()` upgrade command to backfill labels on untouched older incidents. It only updates pending revision-0 records with no assigned labels, using suggestions validated against each record’s original taxonomy; it preserves edits and does not call the provider.
+
+API clients can partially update `facts.reward_hacking` through the existing incident PATCH endpoint. Supported string keys are `intended_objective`, `reward_signal`, `observed_optimization_target`, `undesirable_behavior`, `enabling_conditions`, and `outcome` (up to 1,600 characters each). Omitted keys are preserved; an empty string clears a field. `POST /api/incidents/<id>/analyze-reward-hacking` takes `{"revision": <current revision>}` and returns the incident record, applicability, supporting quotes, and generation metadata. Quotes and metadata are returned with the analysis response; recording mode retains the full request and response for replay.
 
 ## Check incident sources
 

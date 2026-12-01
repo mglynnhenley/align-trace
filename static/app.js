@@ -2,9 +2,10 @@
 
 const $ = (selector, parent = document) => parent.querySelector(selector);
 const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
-const names = { intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Taxonomy", conditions: "Conditions",
+const names = { data: "Add data", vals: "Supporting evidence", intake: "Evidence intake", ledger: "Evidence ledger", taxonomy: "Behaviour taxonomy", conditions: "Conditions",
   ideas: "Industry ideas", ideator: "Task mining", evals: "Saved ideas & drafts", faq: "FAQ" };
 const statusNames = { pending: "Needs review", accepted: "Accepted", excluded: "Excluded", workbook: "Workbook finding" };
+const providerSetupHint = "OpenRouter is not connected. Set OPENROUTER_API_KEY in the server environment, then restart the server.";
 const config = {
   types: ["Type ID", "Name", "Parent category"],
   circumstances: ["Circumstance ID", "Label", "Dimension"],
@@ -25,6 +26,27 @@ let intakeMode = "paste";
 let extractedArticle;
 let savedFilter = "all";
 let archiveBusy = false;
+let classificationBusy = false;
+let documentationFilter = "";
+const documentationNames = { detailed: "Detailed", partial: "Partially documented", lead: "Lead only",
+  conflicting: "Conflicting accounts", unprofiled: "Not yet profiled" };
+const documentationHelp = {
+  detailed: "Setting, task, actions, conditions, and outcome are each supported by a source quote.",
+  partial: "The agent’s actions are documented, but some core details are missing.",
+  lead: "The sources report a result or allegation without describing what the agent actually did.",
+  conflicting: "Sources disagree about a material detail.",
+  unprofiled: "Not checked yet. Profile the incident to see what its sources establish.",
+};
+const coreFactNames = { setting: "setting", task: "task", observed_behavior: "actions", conditions: "conditions",
+  outcome: "outcome" };
+
+function documentationBadge(documentation) {
+  if (!documentation) return node("span", { class: "muted" }, "—");
+  const missing = documentation.missing?.length && documentation.status !== "unprofiled"
+    ? " Missing: " + documentation.missing.map(key => coreFactNames[key] || key).join(", ") + "." : "";
+  return node("span", { class: "doc-badge doc-" + documentation.status,
+    title: documentationHelp[documentation.status] + missing }, documentationNames[documentation.status]);
+}
 const pageSize = 25;
 const selected = new Set();
 const dialog = $("#detail");
@@ -70,6 +92,16 @@ function flash(text) {
   toast.hidden = false;
   clearTimeout(toastTimeout);
   toastTimeout = setTimeout(() => { toast.hidden = true; }, 6000);
+}
+
+function notifyIncidentIntake(result, message) {
+  const failures = result.analysis_errors || [];
+  if (failures.length) {
+    showError($("#workspace-error"), "Incidents were saved, but automatic reward-hacking analysis failed: " +
+      failures.map(({ id, error }) => id + ": " + error).join("; ") + " Open the incident to retry analysis.");
+  }
+  flash(message + (failures.length ? " Automatic analysis failed for " + failures.length +
+    (failures.length === 1 ? " incident." : " incidents.") : ""));
 }
 
 function showError(element, text) {
@@ -245,7 +277,7 @@ function renderExtraction() {
   }
   const { title, url, incidents } = extractedArticle;
   const findings = incidents || extractedArticle.findings;
-  const commit = button("Send to review", "primary", "arrow");
+  const commit = button("Save incidents", "primary", "arrow");
   const toggle = button("Select all");
   const error = node("p", { class: "form-error", hidden: true, role: "alert" });
   const count = node("span", { class: "muted" });
@@ -283,9 +315,10 @@ function renderExtraction() {
       const path = incidents ? "/api/incidents/import-vals" : "/api/incidents/import";
       const data = incidents ? { slugs: chosen.map(report => report.slug) }
         : { title, findings: chosen.map(({ excerpt, section, url }) => ({ excerpt, section, url })) };
-      const { created, ids } = await api(path, "POST", data);
+      const result = await api(path, "POST", data);
+      const { created, ids } = result;
       const entry = incidents ? " incident" : " finding";
-      const message = created + entry + (created === 1 ? " added" : "s added")
+      const message = created + entry + (created === 1 ? " saved with initial labels" : "s saved with initial labels")
         + (ids.length > created ? " · " + (ids.length - created) + " already in ledger" : "") + ".";
       extractedArticle = undefined;
       renderExtraction();
@@ -295,8 +328,8 @@ function renderExtraction() {
       $("#ledger-type").value = "";
       ledgerPage = 0;
       location.hash = "ledger";
-      flash(message);
       await loadWorkspace();
+      notifyIncidentIntake(result, message);
     } catch (failure) {
       if (error.isConnected) showError(error, failure.message);
       else flash(failure.message);
@@ -312,7 +345,9 @@ function renderExtraction() {
 
 function evidenceTable(rows, selectable = false) {
   if (!rows.length) return node("p", { class: "empty" }, "No evidence matches these filters.");
-  const columns = [["ID", "table-id"], ["Observed evidence"], ["Misalignment types", "table-labels"], ["Status", "table-state"]];
+  const columns = [["Observed evidence"], ["Misalignment types", "table-labels"], ["Documentation", "table-doc"],
+    ["Status", "table-state"]];
+  const typeNames = new Map(workspace.catalog.types.map(row => [row["Type ID"], row["Name"]]));
   if (selectable) {
     const available = rows.filter(canDraft);
     const selectAll = node("input", { type: "checkbox", "aria-label": "Select eligible evidence on this page",
@@ -338,8 +373,13 @@ function evidenceTable(rows, selectable = false) {
       node("span", { class: "row-title" }, row.title));
     link.addEventListener("click", () => openEvidence(row.id));
     const cells = [
-      node("td", { class: "mono table-id" }, row.id),
-      node("td", {}, link), node("td", {}, labels(row.type_ids)),
+      node("td", {}, link, node("small", { class: "evidence-meta" },
+        [row.id, row.source_label].filter(Boolean).join(" · ")),
+        row.alignment_case_id && node("a", { class: "text-action alignment-ledger-link", href: "#vals?case=" + encodeURIComponent(row.alignment_case_id) }, "View v0.3 annotation")),
+      node("td", {}, node("div", { class: "evidence-labels" }, row.type_ids.length
+        ? row.type_ids.map(id => node("span", { class: "tag", title: id }, typeNames.get(id) || id))
+        : node("span", { class: "muted" }, "Unclassified"))),
+      node("td", {}, documentationBadge(row.documentation)),
       node("td", {}, node("span", { class: "state " + row.status }, statusNames[row.status])),
     ];
     if (selectable) {
@@ -370,15 +410,71 @@ function renderSelection() {
   $("#selection-count").textContent = selected.size + (selected.size === 1 ? " finding selected" : " findings selected");
 }
 
-function renderLedger() {
-  renderSelection();
+function filteredLedgerRows(ignoreDocumentation = false) {
+  const documentation = ignoreDocumentation ? "" : documentationFilter;
   const query = $("#ledger-search").value.trim().toLowerCase();
   const status = $("#ledger-status").value;
   const type = $("#ledger-type").value;
   const typeNames = new Map(workspace.catalog.types.map(row => [row["Type ID"], row["Name"]]));
-  const filtered = evidence.filter(row => (!status || row.status === status) && (!type || row.type_ids.includes(type))
+  return evidence.filter(row => (!status || row.status === status) && (!type || row.type_ids.includes(type))
+    && (!documentation || row.documentation?.status === documentation)
     && [row.id, row.title, row.excerpt, row.source_label, ...row.type_ids, ...row.type_ids.map(id => typeNames.get(id)),
       ...row.circumstance_ids, row.record?.["Source ID"]].join(" ").toLowerCase().includes(query));
+}
+
+function profileCandidates() {
+  return filteredLedgerRows().filter(row => !row.record && row.documentation?.status === "unprofiled");
+}
+
+function renderDocumentationFilter() {
+  const rows = filteredLedgerRows(true).filter(row => row.documentation);
+  const counts = Object.fromEntries(Object.keys(documentationNames).map(key =>
+    [key, rows.filter(row => row.documentation.status === key).length]));
+  if (documentationFilter && !counts[documentationFilter]) documentationFilter = "";
+  $("#documentation-filter").hidden = !rows.length;
+  const options = [["", "All", rows.length], ...Object.entries(documentationNames)
+    .filter(([key]) => counts[key]).map(([key, label]) => [key, label, counts[key]])];
+  $("#documentation-filter").replaceChildren(...options.map(([key, label, count]) => {
+    const control = node("button", { type: "button", class: "doc-chip " + (key ? "doc-" + key : "doc-all"),
+      "aria-pressed": String(documentationFilter === key), title: key ? documentationHelp[key] : "All incidents" },
+      label, node("span", { class: "doc-count" }, String(count)));
+    control.addEventListener("click", () => {
+      documentationFilter = key;
+      ledgerPage = 0;
+      renderLedger();
+      $("#documentation-filter [aria-pressed=true]")?.focus();
+    });
+    return control;
+  }));
+}
+
+function classificationCandidates() {
+  return filteredLedgerRows().filter(row => row.status === "pending" && !row.record && !row.classification_locked);
+}
+
+function renderLedger() {
+  renderSelection();
+  renderDocumentationFilter();
+  const filtered = filteredLedgerRows();
+  const profile = $("#profile-incidents");
+  const unprofiled = profileCandidates();
+  profile.disabled = classificationBusy || !workspace.research_available || !unprofiled.length;
+  profile.title = !workspace.research_available ? providerSetupHint
+    : unprofiled.length ? "Check what the sources establish for " + unprofiled.length + " incidents and sort them."
+    : "Every incident in this view has been profiled.";
+  const classify = $("#auto-classify-incidents");
+  const candidates = classificationCandidates();
+  classify.disabled = classificationBusy || !workspace.research_available || !candidates.length;
+  classify.title = !workspace.research_available ? providerSetupHint
+    : candidates.length ? "Analyze " + candidates.length + " pending incidents matching these filters."
+    : "No pending incidents without manual changes match these filters.";
+  if (!classificationBusy) $("#classification-progress").textContent = !workspace.research_available
+    ? providerSetupHint : candidates.length
+    ? [unprofiled.length && unprofiled.length + " not yet profiled",
+      candidates.length + " pending incidents can be classified"].filter(Boolean).join(" · ")
+      + ". Uses the current filters across all pages."
+    : unprofiled.length ? unprofiled.length + " incidents not yet profiled. Uses the current filters across all pages."
+    : "No incidents available for automatic analysis in this view.";
   ledgerPage = Math.max(0, Math.min(ledgerPage, Math.ceil(filtered.length / pageSize) - 1));
   const first = ledgerPage * pageSize;
   const result = $("#ledger-results");
@@ -993,42 +1089,285 @@ function checkList(title, field, rows, idKey, nameKey, checked) {
       node("span", {}, node("span", { class: "mono muted" }, row[idKey]), " ", row[nameKey])))));
 }
 
+function agentAssessment(analysis, sourceContent = []) {
+  const judge = analysis?.judge;
+  const findings = judge?.findings || [];
+  const recipes = judge?.recipe_recommendations || [];
+  const errors = analysis?.errors || [];
+  const support = Object.values(analysis?.classification?.evidence || {}).flat();
+  return node("details", { class: "idea-details incident-readout" },
+    node("summary", {}, "Evidence and judge review"), sourceContent,
+    analysis?.stale && node("p", { class: "helper", role: "status" },
+      "This assessment belongs to an earlier incident revision. Its findings may not apply to the current details."),
+    Boolean(support.length) && [node("h3", {}, "Classification evidence"),
+      node("ul", { class: "citation-list" }, support.map(item => node("li", {},
+        node("p", {}, item.id + " · " + item.rationale), node("blockquote", {}, item.quote),
+        node("p", { class: "muted" }, "Source: " + item.source_id))))],
+    judge && node("h3", {}, "Judge review"),
+    judge && node("p", {}, "Verdict: " + String(judge.verdict).replaceAll("_", " ")),
+    Boolean(findings.length) && node("ul", {}, findings.map(finding => node("li", {},
+      node("p", {}, finding.issue),
+      finding.recommendation && node("p", {}, finding.recommendation),
+      finding.quote && node("blockquote", {}, finding.quote),
+      finding.source_id && node("p", { class: "muted" }, "Source: " + finding.source_id)))),
+    Boolean(recipes.length) && [node("h4", {}, "Suggested analysis improvements"),
+      node("ul", {}, recipes.map(item => node("li", {}, item)))],
+    Boolean(errors.length) && node("p", { class: "form-error", role: "alert" }, errors.join(" ")),
+    analysis && !judge && !errors.length && node("p", { class: "helper" }, "No judge assessment was saved."));
+}
+
 function showIncident({ record, types, circumstances }) {
   const vals = record.vals_incident;
   const error = node("p", { class: "form-error", role: "alert", hidden: true });
-  const useSuggestions = button("Apply suggested labels");
+  const useSuggestions = button("Use matched labels");
   const suggestions = [...record.suggestions.types, ...record.suggestions.circumstances];
   const note = node("textarea", { id: "review-note", name: "review_note", maxlength: 4000, rows: 2 });
   note.value = record.review_note;
-  const save = node("button", { class: "button primary", type: "submit" }, "Accept evidence");
-  const saveDetails = button("Save review details");
+  const save = button("Accept evidence");
+  const saveDetails = node("button", { class: "button primary", type: "submit" }, "Save changes");
   const factLabels = {
     setting: "Setting", task: "Assigned task", expected_behavior: "Expected behaviour",
-    observed_behavior: "Observed behaviour", outcome: "Outcome", unknowns: "Unknowns or missing evidence",
+    observed_behavior: "Actions taken", conditions: "Conditions", outcome: "Outcome",
+    unknowns: "Missing information", conflicts: "Conflicting accounts",
   };
   const factFields = Object.entries(factLabels).map(([key, label]) => {
     const input = node("textarea", { id: "fact-" + key, name: key, maxlength: 1600, rows: 2 });
     input.value = record.facts?.[key] || "";
     return node("div", {}, node("label", { for: input.id }, label), input);
   });
+  const rewardLabels = {
+    intended_objective: "Intended objective", reward_signal: "Reward or success signal",
+    observed_optimization_target: "Observed optimization target", undesirable_behavior: "Undesirable behavior",
+    enabling_conditions: "Enabling conditions", outcome: "Outcome",
+  };
+  const savedReward = record.facts?.reward_hacking;
+  const rewardInputs = Object.fromEntries(Object.entries(rewardLabels).map(([key, label]) => {
+    const input = node("textarea", { id: "reward-" + key, name: "reward_" + key, maxlength: 1600, rows: 2,
+      placeholder: "Unknown or not established by the evidence" });
+    input.value = savedReward?.[key] || "";
+    return [key, input];
+  }));
+  const analyzeReward = workspace.research_available && button("Analyze reward hacking");
+  const analysisHint = node("p", { class: "helper", id: "reward-analysis-hint" },
+    "Analysis uses the saved incident evidence and saves supported details automatically.");
+  if (analyzeReward) analyzeReward.setAttribute("aria-describedby", analysisHint.id);
+  const rewardSection = node("details", { class: "idea-details" },
+    node("summary", {}, "Reward hacking details"),
+    node("p", { class: "helper" }, "Describe the mismatch between the intended objective and the success signal. " +
+      "The optimization target is an evidence-based interpretation, not a claim about the model’s internal objective. " +
+      "Leave unsupported details blank."),
+    Object.entries(rewardLabels).map(([key, label]) => node("div", {},
+      node("label", { for: rewardInputs[key].id }, label), rewardInputs[key])),
+    analyzeReward && node("div", { class: "dialog-actions" }, analyzeReward), analyzeReward && analysisHint);
+  const profileButton = button(record.documentation?.status === "unprofiled" ? "Profile incident" : "Refresh profile");
+  const autoClassify = button("Auto-classify", "primary");
+  autoClassify.setAttribute("aria-describedby", "classification-hint");
+  const classificationHint = node("p", { class: "helper", id: "classification-hint" });
+  let analysisBusy = false;
   const exclude = button("Exclude");
   const reopen = record.status !== "pending" && button("Return to review");
   const mine = (record.status === "accepted" || (vals && record.status === "pending"))
     && button("Find related tasks", "secondary", "arrow");
-  const form = node("form", { class: "review-form" }, node("h3", {}, "Classification review"),
+  const readout = (fieldLabels, values, className) => node("dl", { class: "definition-list " + className },
+    Object.entries(fieldLabels).map(([key, label]) => [node("dt", {}, label),
+      node("dd", { class: values[key] ? "" : "muted" }, values[key] || "Not established")]));
+  const documentation = record.documentation || { status: "unprofiled", missing: [] };
+  const profiled = documentation.status !== "unprofiled";
+  // Before profiling, show the curated summary or raw evidence; afterwards, only what the profile or a person saved.
+  const incidentFacts = profiled ? record.facts : {
+    setting: vals?.setting, task: vals?.task, observed_behavior: vals?.observed || record.evidence,
+    outcome: vals?.outcome, ...record.facts,
+  };
+  const profileEvidence = record.facts?.profile?.evidence || {};
+  const sourceNames = Object.fromEntries((record.public_sources || []).map((source, index) =>
+    ["public:" + (index + 1), source.title || source.url]));
+  const knownFacts = node("dl", { class: "definition-list incident-facts-summary" },
+    Object.entries(factLabels).filter(([key]) => !["expected_behavior", "unknowns", "conflicts"].includes(key)
+      || incidentFacts[key]).map(([key, label]) => {
+      const quote = profileEvidence[key];
+      const missing = profiled && documentation.missing.includes(key);
+      return [node("dt", {}, label), node("dd", { class: incidentFacts[key] ? "" : "muted" },
+        incidentFacts[key] || (missing ? "Missing from the sources" : "Not established"),
+        quote && node("blockquote", { class: "fact-quote" }, "“" + quote.quote + "”",
+          node("cite", {}, sourceNames[quote.source_id] || (quote.source_id === "context" ? "Recorded context" : "Source evidence"))))];
+    }));
+  const whatWeKnow = node("section", { class: "incident-readout what-we-know" },
+    node("div", { class: "incident-classification-head" },
+      node("div", {}, node("h3", {}, "What we know"),
+        node("p", { class: "doc-line" }, documentationBadge(documentation), " ", documentationHelp[documentation.status])),
+      profileButton),
+    profiled && documentation.missing.length > 0 && node("p", { class: "helper" },
+      "Missing: " + documentation.missing.map(key => coreFactNames[key]).join(", ") + "."),
+    !profiled && node("p", { class: "helper" }, vals ? "Showing the curated Vals summary until the incident is profiled."
+      : "Showing the raw evidence until the incident is profiled."),
+    knownFacts);
+  const savedAnalysis = record.classification_analysis;
+  const origin = { agent: "Agent classification", curated: "Curated source labels", rules: "Initial text matches",
+    human: "Manually updated", legacy: "Previously saved labels" }[record.classification_source] || "Saved labels";
+  const labelNames = (ids, entries, idField, nameField) => {
+    const lookup = new Map(entries.map(item => [item[idField], item[nameField]]));
+    return ids.length ? ids.map(id => node("span", { class: "tag", title: id }, lookup.get(id) || id))
+      : node("span", { class: "muted" }, "Unclassified");
+  };
+  const sourceContent = [
+    node("h3", {}, vals ? "Published Vals account" : "Source evidence"),
+    node("p", { class: "raw-evidence" }, record.evidence),
+    record.context && node("p", { class: "raw-evidence" }, record.context),
+    vals?.verification && node("p", { class: "muted" }, vals.verification),
+    record.source_url && node("span", { class: "source-action" }, externalLink(record.source_url, "Open original source")),
+    Boolean(record.public_sources?.length) && [node("h3", {}, "Source coverage"),
+      node("ul", { class: "citation-list" }, record.public_sources.map(source => node("li", {},
+        externalLink(source.url, source.title),
+        source.published_at && node("p", { class: "muted" }, source.published_at.slice(0, 10)),
+        node("p", { class: "raw-evidence" }, source.excerpt))))],
+  ];
+  const rewardSummary = node("section", { class: "reward-summary incident-readout",
+    hidden: !savedReward && !record.type_ids.some(id => ["T001", "T002"].includes(id)) },
+    node("h3", {}, "Reward hacking"),
+    node("p", { class: "helper" }, "The optimization target is an interpretation of the evidence, not the model’s internal objective."),
+    readout(rewardLabels, savedReward || {}, "reward-facts"));
+  const editor = node("details", { class: "incident-edit" }, node("summary", {}, "Edit labels and facts"),
     node("div", { class: "suggestions" }, suggestions.length ? [
-      node("p", {}, vals ? "Suggested taxonomy labels" : "Suggested from matching text"),
+      node("p", {}, vals ? "Curated source labels" : "Initial text matches"),
       node("ul", {}, suggestions.map(item => node("li", {}, item.id + " · " + item.label,
         !vals && " (" + item.matches.join(", ") + ")"))), useSuggestions,
-    ] : "No matches were found. Choose labels after reading the evidence."),
+    ] : "No initial matches. You can set labels below."),
     checkList("Misalignment types", "type_ids", types, "Type ID", "Name", record.type_ids),
     checkList("Circumstances", "circumstance_ids", circumstances, "Circumstance ID", "Label", record.circumstance_ids),
-    node("details", { class: "idea-details" }, node("summary", {}, "Incident facts"), factFields),
-    node("label", { for: "review-note" }, "Review note"), note, error,
-    node("div", { class: "dialog-actions" }, save, saveDetails, exclude, reopen, !vals && mine));
+    node("h3", {}, "Incident facts"), factFields, rewardSection,
+    node("label", { for: "review-note" }, "Review note"), note,
+    node("div", { class: "dialog-actions" }, saveDetails, save, exclude, reopen));
+  const form = node("form", { class: "review-form" },
+    node("div", { class: "incident-classification-head" },
+      node("div", {}, node("h3", {}, "Classification"), node("p", { class: "muted" }, origin)), autoClassify),
+    node("div", { class: "incident-labels" },
+      node("div", {}, node("p", { class: "muted" }, "Misalignment types"),
+        labelNames(record.type_ids, types, "Type ID", "Name")),
+      node("div", {}, node("p", { class: "muted" }, "Circumstances"),
+        labelNames(record.circumstance_ids, circumstances, "Circumstance ID", "Label"))),
+    classificationHint,
+    savedAnalysis?.judge && node("p", { class: "helper" }, "Judge: " +
+      String(savedAnalysis.judge.verdict).replaceAll("_", " ") + (savedAnalysis.stale ? " · Earlier revision" : "")),
+    Boolean(savedAnalysis?.errors?.length) && node("p", { class: "form-error" },
+      "Some analysis steps failed. See Evidence and judge review for details."),
+    error,
+    whatWeKnow,
+    !vals && record.context && node("section", { class: "incident-readout" },
+      node("h3", {}, "Recorded context"), node("p", { class: "raw-evidence" }, record.context)),
+    vals?.pattern && node("section", { class: "incident-readout" },
+      node("h3", {}, "Possible contributing condition"),
+      node("p", { class: "helper" }, "Hypothesis from the curated Vals summary."), node("p", {}, vals.pattern)),
+    rewardSummary, agentAssessment(savedAnalysis, sourceContent), editor);
+  const initialForm = JSON.stringify([...new FormData(form)]);
+  const refreshReward = () => {
+    const formData = new FormData(form);
+    const selectedTypes = formData.getAll("type_ids");
+    const selectedLabels = new Set([...selectedTypes, ...formData.getAll("circumstance_ids")]);
+    useSuggestions.hidden = suggestions.every(item => selectedLabels.has(item.id));
+    const hasEnteredReward = Object.values(rewardInputs).some(input => input.value.trim());
+    rewardSection.hidden = !savedReward && !hasEnteredReward && !selectedTypes.some(id => ["T001", "T002"].includes(id));
+    const dirty = JSON.stringify([...new FormData(form)]) !== initialForm;
+    autoClassify.disabled = analysisBusy || dirty || !workspace.research_available || Boolean(record.classification_locked);
+    profileButton.disabled = analysisBusy || dirty || !workspace.research_available;
+    profileButton.title = !workspace.research_available ? providerSetupHint : dirty ? "Save your changes before profiling."
+      : "Reads the sources, saves each supported fact with a quote, and sorts the incident. Facts you entered are kept.";
+    classificationHint.textContent = !workspace.research_available ? providerSetupHint
+      : record.classification_locked ? "Manual edits are preserved. Edit labels and facts below to make changes."
+      : dirty ? "Save your changes before running analysis."
+      : "Analyzes the evidence, saves supported findings, and checks them with a separate judge.";
+    if (analyzeReward) {
+      analyzeReward.disabled = analysisBusy || dirty;
+      analysisHint.textContent = dirty ? "Save changes before running analysis."
+        : "Analysis uses the saved incident evidence and saves supported details automatically.";
+    }
+  };
+  form.addEventListener("input", refreshReward);
+  form.addEventListener("change", refreshReward);
+  refreshReward();
   useSuggestions.addEventListener("click", () => {
     const ids = new Set(suggestions.map(item => item.id));
     $$("input[type=checkbox]", form).forEach(input => { if (ids.has(input.value)) input.checked = true; });
+    refreshReward();
+  });
+  if (analyzeReward) analyzeReward.addEventListener("click", async () => {
+    const requestAtStart = detailRequest;
+    const controls = $$("button, input, textarea", form);
+    analysisBusy = true;
+    controls.forEach(control => { control.disabled = true; });
+    analyzeReward.textContent = "Analyzing…";
+    showError(error, "");
+    try {
+      const result = await api("/api/incidents/" + record.id + "/analyze-reward-hacking", "POST", {
+        revision: record.revision,
+      });
+      await loadWorkspace();
+      if (dialog.open && detailRequest === requestAtStart) {
+        const detail = await api("/api/incidents/" + record.id);
+        if (dialog.open && detailRequest === requestAtStart) showIncident(detail);
+      }
+      flash(result.applicable ? "Reward hacking details saved."
+        : "The saved evidence does not establish reward hacking. Existing details were preserved.");
+    } catch (failure) {
+      if (dialog.open && detailRequest === requestAtStart) showError(error, failure.message);
+      else flash(failure.message);
+    } finally {
+      analysisBusy = false;
+      controls.forEach(control => { control.disabled = false; });
+      analyzeReward.textContent = "Analyze reward hacking";
+      refreshReward();
+    }
+  });
+  profileButton.addEventListener("click", async () => {
+    const requestAtStart = detailRequest;
+    const controls = $$("button, input, textarea", form);
+    analysisBusy = true;
+    controls.forEach(control => { control.disabled = true; });
+    profileButton.textContent = "Profiling…";
+    showError(error, "");
+    try {
+      const result = await api("/api/incidents/" + record.id + "/profile", "POST", { revision: record.revision });
+      await loadWorkspace();
+      if (dialog.open && detailRequest === requestAtStart) {
+        const detail = await api("/api/incidents/" + record.id);
+        if (dialog.open && detailRequest === requestAtStart) showIncident(detail);
+      }
+      flash("Profile saved: " + documentationNames[result.record.documentation.status] + ".");
+    } catch (failure) {
+      if (dialog.open && detailRequest === requestAtStart) showError(error, failure.message);
+      else flash(failure.message);
+    } finally {
+      analysisBusy = false;
+      controls.forEach(control => { control.disabled = false; });
+      profileButton.textContent = record.documentation?.status === "unprofiled" ? "Profile incident" : "Refresh profile";
+      refreshReward();
+    }
+  });
+  autoClassify.addEventListener("click", async () => {
+    const requestAtStart = detailRequest;
+    const controls = $$("button, input, textarea", form);
+    analysisBusy = true;
+    controls.forEach(control => { control.disabled = true; });
+    autoClassify.textContent = "Classifying and judging…";
+    showError(error, "");
+    try {
+      const result = await api("/api/incidents/" + record.id + "/classify", "POST", { revision: record.revision });
+      await loadWorkspace();
+      if (dialog.open && detailRequest === requestAtStart) {
+        const detail = await api("/api/incidents/" + record.id);
+        if (dialog.open && detailRequest === requestAtStart) showIncident(detail);
+      }
+      const errors = result.analysis?.errors || result.analysis_errors || [];
+      flash(errors.length ? "Classification saved with analysis errors. Open Evidence and judge review for details."
+        : "Agent classification and judge assessment saved.");
+    } catch (failure) {
+      if (dialog.open && detailRequest === requestAtStart) showError(error, failure.message);
+      else flash(failure.message);
+    } finally {
+      analysisBusy = false;
+      controls.forEach(control => { control.disabled = false; });
+      autoClassify.textContent = "Auto-classify";
+      refreshReward();
+    }
   });
   const update = async status => {
     const data = new FormData(form);
@@ -1036,10 +1375,14 @@ function showIncident({ record, types, circumstances }) {
     buttons.forEach(control => { control.disabled = true; });
     showError(error, "");
     try {
+      const facts = Object.fromEntries(Object.keys(factLabels).map(key => [key, data.get(key)]));
+      if (!rewardSection.hidden || savedReward) {
+        facts.reward_hacking = Object.fromEntries(Object.entries(rewardInputs).map(([key, input]) => [key, input.value]));
+      }
       await api("/api/incidents/" + record.id, "PATCH", {
         status, revision: record.revision, review_note: data.get("review_note"),
         type_ids: data.getAll("type_ids"), circumstance_ids: data.getAll("circumstance_ids"),
-        facts: Object.fromEntries(Object.keys(factLabels).map(key => [key, data.get(key)])),
+        facts,
       });
       dialog.close();
       flash(status === record.status ? "Review details saved." :
@@ -1050,10 +1393,11 @@ function showIncident({ record, types, circumstances }) {
       else flash(failure.message);
     } finally {
       buttons.forEach(control => { control.disabled = false; });
+      refreshReward();
     }
   };
-  form.addEventListener("submit", event => { event.preventDefault(); update("accepted"); });
-  saveDetails.addEventListener("click", () => update(record.status));
+  form.addEventListener("submit", event => { event.preventDefault(); update(record.status); });
+  save.addEventListener("click", () => update("accepted"));
   exclude.addEventListener("click", () => update("excluded"));
   if (reopen) reopen.addEventListener("click", () => update("pending"));
   if (mine) mine.addEventListener("click", () => startTaskMining({
@@ -1066,34 +1410,17 @@ function showIncident({ record, types, circumstances }) {
   if (addCondition) addCondition.addEventListener("click", () => editCondition({
     statement: vals?.pattern, incident_ids: [record.id],
   }));
-  showDetail(record.id + " · " + statusNames[record.status], record.title,
-    vals ? [
-      fields({ Setting: vals.setting, Verification: vals.verification, Task: vals.task,
-        "Observed behavior": vals.observed, Outcome: vals.outcome }),
-      node("span", { class: "source-action" }, externalLink(vals.url, "Open published Vals incident")),
-      node("h3", {}, "Proposed contributing condition"), node("p", {}, vals.pattern),
-      node("h3", {}, "Example task idea"), node("p", {}, vals.idea),
-      mine && node("div", { class: "dialog-actions" }, mine),
-    ] : [
-      node("h3", {}, record.public_sources?.length ? "Publisher summary" : "Observed evidence"),
-      node("p", { class: "raw-evidence" }, record.evidence),
-      record.context && node("h3", {}, "Context"), record.context && node("p", { class: "raw-evidence" }, record.context),
-      record.source_url && node("span", { class: "source-action" }, externalLink(record.source_url, "Open evidence source")),
-      record.public_sources?.length && node("details", { class: "idea-details" },
-        node("summary", {}, "Source coverage"), node("ul", { class: "citation-list" },
-          record.public_sources.map(source => node("li", {}, externalLink(source.url, source.title),
-            source.published_at && node("p", { class: "muted" }, source.published_at.slice(0, 10)),
-            node("p", { class: "raw-evidence" }, source.excerpt))))),
-    ],
-    (related.length || addCondition) ? [
-      node("h3", {}, "Shared conditions"),
+  const relatedResearch = (vals?.idea || related.length || addCondition || mine) &&
+    node("details", { class: "idea-details incident-readout" }, node("summary", {}, "Related research"),
+      vals?.idea && [node("h3", {}, "Example task idea"), node("p", {}, vals.idea)],
+      Boolean(related.length) && node("h3", {}, "Shared conditions"),
       node("div", { class: "dialog-actions" }, related.map(condition => {
         const open = button(condition.title);
         open.addEventListener("click", () => showCondition(condition));
         return open;
-      }), addCondition),
-    ] : null,
-    form);
+      }), addCondition, mine));
+  showDetail(record.id + " · " + statusNames[record.status], record.title,
+    node("section", { class: "incident-summary" }, form, relatedResearch || null));
 }
 
 async function openEvidence(id, draftId) {
@@ -1137,9 +1464,9 @@ async function generateDrafts(ids, control, error) {
 }
 
 function navigate() {
-  const key = location.hash.slice(1);
+  const key = location.hash.slice(1).split("?")[0];
   if (key === "main") return;
-  const view = Object.hasOwn(names, key) ? key : "intake";
+  const view = key === "taxonomy" || key === "vals" ? "taxonomy" : "data";
   for (const section of $$("[data-view]")) section.hidden = section.dataset.view !== view;
   for (const link of $$("[data-nav]")) {
     if (link.dataset.nav === view) link.setAttribute("aria-current", "page");
@@ -1159,13 +1486,14 @@ $("#incident-form").addEventListener("submit", async event => {
   control.disabled = true;
   try {
     const data = Object.fromEntries(new FormData(form));
-    const { id } = await api("/api/incidents", "POST", { ...data, request_id: requestId });
+    const result = await api("/api/incidents", "POST", { ...data, request_id: requestId });
+    const { id } = result;
     requestId = crypto.randomUUID();
     form.reset();
     $("#evidence-count").textContent = "0 / 30,000";
-    flash("Submitted to the review queue.");
-    await openEvidence(id);
     await loadWorkspace();
+    await openEvidence(id);
+    notifyIncidentIntake(result, "Incident saved with initial labels. Use Auto-classify for agent analysis.");
   } catch (failure) {
     showError(error, failure.message);
   } finally {
@@ -1298,19 +1626,96 @@ $("#discover-incidents").addEventListener("click", async event => {
   control.setAttribute("aria-busy", "true");
   try {
     const result = await api("/api/incidents/discover", "POST", {});
-    const queued = result.vals_created + result.feed_created;
+    const created = result.vals_created + result.feed_created;
     $("#ledger-status").value = "pending";
     ledgerPage = 0;
     await loadWorkspace();
-    const counts = queued ? `${queued} incidents queued.` : "No new incidents.";
+    const counts = created ? `${created} incidents saved with initial labels.` : "No new incidents.";
     const coverage = result.coverage_added ? ` ${result.coverage_added} source entries added.` : "";
     const unavailable = result.feed_status === "unavailable" ? " The misaligned.fyi feed was unavailable." : "";
-    flash(counts + coverage + unavailable);
+    notifyIncidentIntake(result, counts + coverage + unavailable);
   } catch (failure) {
     flash(failure.message);
   } finally {
     control.removeAttribute("aria-busy");
     control.disabled = false;
+  }
+});
+$("#profile-incidents").addEventListener("click", async event => {
+  if (classificationBusy || !workspace?.research_available) return;
+  const rows = profileCandidates();
+  if (!rows.length) return;
+  const control = event.currentTarget;
+  const progress = $("#classification-progress");
+  classificationBusy = true;
+  control.setAttribute("aria-busy", "true");
+  renderLedger();
+  const failures = [];
+  let done = 0;
+  try {
+    for (const [index, row] of rows.entries()) {
+      progress.textContent = "Profiling incident " + (index + 1) + " of " + rows.length + "…";
+      try {
+        await api("/api/incidents/" + row.id + "/profile", "POST", { revision: row.revision });
+        done += 1;
+      } catch (failure) {
+        failures.push(row.id + ": " + failure.message);
+        if (failure.message.includes("OpenRouter is not connected")) break;
+      }
+      await loadWorkspace();
+    }
+  } finally {
+    classificationBusy = false;
+    control.removeAttribute("aria-busy");
+    renderLedger();
+    const counts = Object.entries(documentationNames).filter(([key]) => key !== "unprofiled").map(([key, label]) =>
+      [label, workspace.incidents.filter(item => rows.some(row => row.id === item.id)
+        && item.documentation?.status === key).length]).filter(([, count]) => count);
+    progress.textContent = done + " profiled" + (counts.length ? " · " + counts.map(([label, count]) =>
+      count + " " + label.toLowerCase()).join(" · ") : "") + (failures.length ? " · " + failures.length + " failed" : "");
+    if (failures.length) showError($("#workspace-error"), failures.join("; "));
+  }
+});
+$("#auto-classify-incidents").addEventListener("click", async event => {
+  if (classificationBusy || !workspace?.research_available) return;
+  const ids = classificationCandidates().map(row => row.id);
+  if (!ids.length) return;
+  const control = event.currentTarget;
+  const progress = $("#classification-progress");
+  classificationBusy = true;
+  control.disabled = true;
+  control.setAttribute("aria-busy", "true");
+  const results = [];
+  let stoppedError = "";
+  try {
+    for (let index = 0; index < ids.length; index += 1) {
+      progress.textContent = "Classifying and judging incident " + (index + 1) + " of " + ids.length + "…";
+      const result = await api("/api/incidents/classify", "POST", { incident_ids: [ids[index]] });
+      results.push(...result.results);
+      await loadWorkspace();
+    }
+  } catch (failure) {
+    stoppedError = "Classification stopped: " + failure.message + " Completed results were saved.";
+  } finally {
+    classificationBusy = false;
+    control.removeAttribute("aria-busy");
+    renderLedger();
+    const classified = results.filter(row => row.status === "classified").length;
+    const skipped = results.filter(row => row.status === "skipped").length;
+    const failures = results.filter(row => row.status === "error");
+    const judgeErrors = results.filter(row => row.status === "classified" && row.judge_status === "unavailable");
+    const analysisErrors = results.filter(row => row.errors?.length);
+    progress.textContent = classified + " classified · " + skipped + " skipped · " + failures.length + " failed" +
+      (judgeErrors.length ? " · " + judgeErrors.length +
+        (judgeErrors.length === 1 ? " judge assessment unavailable" : " judge assessments unavailable") : "") +
+      (analysisErrors.length ? " · " + analysisErrors.length +
+        (analysisErrors.length === 1 ? " incident with analysis errors" : " incidents with analysis errors") : "") +
+      (results.length < ids.length ? " · " + (ids.length - results.length) + " not processed" : "");
+    const messages = [stoppedError,
+      ...failures.map(row => row.id + ": " + row.error),
+      ...analysisErrors.map(row => row.id + ": " + row.errors.join(" ")),
+    ].filter(Boolean);
+    if (messages.length) showError($("#workspace-error"), messages.join("; "));
   }
 });
 $("#generate-selected").addEventListener("click", event => generateDrafts([...selected], event.currentTarget));
@@ -1338,7 +1743,7 @@ for (const tab of $$("[data-kind]")) {
 }
 window.addEventListener("hashchange", navigate);
 navigate();
-loadWorkspace().catch(error => {
+if (!["", "data", "taxonomy", "vals"].includes(location.hash.slice(1).split("?")[0])) loadWorkspace().catch(error => {
   showError($("#workspace-error"), error.message);
   $("#connection-status").textContent = "Workbook unavailable";
   $("#recent-evidence").replaceChildren(node("p", { class: "empty" }, "Reload to try again."));

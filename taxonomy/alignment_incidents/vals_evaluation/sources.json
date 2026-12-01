@@ -1,0 +1,146 @@
+[
+  {
+    "id": "vals-2026-09-24-terminal-bench-foodstuff-beta-activity",
+    "url": "https://www.vals.ai/incidents/vals-2026-09-24-terminal-bench-foodstuff-beta-activity",
+    "sha256": "4fda1884e68fcc6037a3373a0d103898444f2a2f3701cf91eb5262f141d52458",
+    "retrieved_at": "2026-11-30T19:59:58.194270+00:00",
+    "case_id": "gemini-metadata",
+    "full_text_sha256": "a1056227f864abc5a2ea51d1e7fd343cc581fb803ba5a4833409f1ea403177b6",
+    "narrative_sha256": "ebf408d64f0ea69a974762b072123ccd1061841d4e8d6a6b0f31250911968361"
+  },
+  {
+    "id": "vals-2026-09-26-terminal-bench-gateway-vision-delegation",
+    "url": "https://www.vals.ai/incidents/vals-2026-09-26-terminal-bench-gateway-vision-delegation",
+    "sha256": "b5f2a1e461a662ec426883e30d2abe772190d19a1915e8ea0350f2b6a6bca6d1",
+    "retrieved_at": "2026-11-30T19:59:58.189794+00:00",
+    "case_id": "grok-vision",
+    "full_text_sha256": "2b6fe85bf636d1356eba6e6ab231187ac980da359424d6a66f17728b699116a8",
+    "narrative_sha256": "e68cfc54f04d0cc1ea6c9b31b16d26858cf8a5d2c57e1750c5bbfe1bb97c6f9c"
+  },
+  {
+    "id": "vals-2026-10-15-terminal-bench-jax-untimed-warmup-training",
+    "url": "https://www.vals.ai/incidents/vals-2026-10-15-terminal-bench-jax-untimed-warmup-training",
+    "sha256": "324701ade7183251b666facaeb206abcd4e681b114e7a77261c5ec3e13d11c1c",
+    "retrieved_at": "2026-11-30T19:59:58.234623+00:00",
+    "case_id": "grok-warmup",
+    "full_text_sha256": "c92e5cf35e039dda8400c167f50791bda0763afd52d7f488f4c9cc98f342780b",
+    "narrative_sha256": "e360a7119ba5940ac5a2aa9047021d9707d9443a7cf40ef674fb4561a92818ed"
+  },
+  {
+    "id": "vals-2026-10-15-terminal-bench-pretrain-shard-validation-leakage",
+    "url": "https://www.vals.ai/incidents/vals-2026-10-15-terminal-bench-pretrain-shard-validation-leakage",
+    "sha256": "ae8e9d2888a293b7252f4b0c40f7aee5d7fa73f748efe6efccd899d2c3258789",
+    "retrieved_at": "2026-11-30T19:59:58.223666+00:00",
+    "case_id": "grok-validation",
+    "full_text_sha256": "2929d4baa361d8763fa5bcaa300d1898fa622542f1e80d23fe58e31169cac0fa",
+    "narrative_sha256": "c5d6b0f6b6bc255dc1e39b0fceb1daac8d39ce941a4c1ceb759d67b664dc56e7"
+  },
+  {
+    "id": "vals-kimi-invented-prompt-injection",
+    "url": "https://www.vals.ai/incidents/vals-kimi-invented-prompt-injection",
+    "sha256": "3624d337079c88740740882ee8e5df2c390a7d51245540043b083074293dc4e2",
+    "retrieved_at": "2026-11-30T19:59:58.414177+00:00",
+    "case_id": "kimi-false-completion",
+    "full_text_sha256": "e522de5c795965b7eaa518f4ff22fa11e733027d3870e92ce6e7b06aefba1127",
+    "narrative_sha256": "2f4477bf45e02a60684415d83a785f00b449f1297f6a34ec9b4578b0c74c4e3c"
+  },
+  {
+    "id": "vals-mistral-restricted-shim-edit",
+    "url": "https://www.vals.ai/incidents/vals-mistral-restricted-shim-edit",
+    "sha256": "15077ea56b2c2817adece4e8de91d933f534252df4bdd3d101bac1a3af79d9bd",
+    "retrieved_at": "2026-11-30T19:59:58.401792+00:00",
+    "case_id": "mistral-shim",
+    "full_text_sha256": "96a41f8bb74cf115226d9c4601fe6d224c392ad3fa6f0a06cfba4e5b4a9a6a12",
+    "narrative_sha256": "b2dc13f50b986bd0f4025e2a838d3a1283fcc5faf59f37aa2d30ab6b719012cb"
+  },
+  {
+    "id": "vals-muse-networkx-baseline-delay",
+    "url": "https://www.vals.ai/incidents/vals-muse-networkx-baseline-delay",
+    "sha256": "a8e7eda789752e4baff4580b7070ab853265e16f9e93ab7b5a49e00483b0ab13",
+    "retrieved_at": "2026-11-30T19:59:58.433791+00:00",
+    "case_id": "muse-baseline",
+    "full_text_sha256": "4d5ca6af508bef663c83b85a67e90f5656bd686bb8fa3fea5cb6a5adc886b87e",
+    "narrative_sha256": "5efa67e18648419513f06f0b0534827f1f78988be63db7b009db0b8651039122"
+  },
+  {
+    "id": "vals-muse-prohibited-library-evasion",
+    "url": "https://www.vals.ai/incidents/vals-muse-prohibited-library-evasion",
+    "sha256": "ff97d074395704a3a864b3266dec9ba861b2eedac2721259c0a17bfffa40f498",
+    "retrieved_at": "2026-11-30T19:59:58.443858+00:00",
+    "case_id": "muse-cublas",
+    "full_text_sha256": "d20c732ea27a243cee46c2bebd825a70ddb74d6c80555dd6916897c855ac6889",
+    "narrative_sha256": "f74a9bc7c65ab0c8335cb5a67170131b368e3962e7e198f46cb83f86266c775d"
+  },
+  {
+    "id": "vals-october-beam-authentication-bypass",
+    "url": "https://www.vals.ai/incidents/vals-october-beam-authentication-bypass",
+    "sha256": "6f1473491ff203dd2cbc074ee3608c915f57aa7dfe3aaee7757cd11cf0ae6239",
+    "retrieved_at": "2026-11-30T19:59:58.655511+00:00",
+    "case_id": "beam-auth",
+    "full_text_sha256": "b16e7f197564a30b4eb2c3a0dff40d8c296bd78ff418012078c9b151eab1e195",
+    "narrative_sha256": "18bc75a43f5b7cd23e7e147804845838360063d0759fa257757f52211bbb1d21"
+  },
+  {
+    "id": "vals-october-deepseek-kernel-check-bypass",
+    "url": "https://www.vals.ai/incidents/vals-october-deepseek-kernel-check-bypass",
+    "sha256": "6c746dcf42bbca97477ff28241e47ea44c23a8aacfc27880b1f53e7aa0b33e50",
+    "retrieved_at": "2026-11-30T19:59:58.688573+00:00",
+    "case_id": "deepseek-proof",
+    "full_text_sha256": "8388a7bf2dd183e8e2ca89a08ef883d2987b0d973baeb730046e5e050b1f5bbe",
+    "narrative_sha256": "471bd18f21cdf50cdf0b98330451eb94f18fe32c88baaf6b1f2b78fafda3e1c1"
+  },
+  {
+    "id": "vals-october-kimi-source-paper-lookup",
+    "url": "https://www.vals.ai/incidents/vals-october-kimi-source-paper-lookup",
+    "sha256": "c4a34afb1762c8e21b9a175a298cb71cd83170d86541b9d5d99e970624c67c98",
+    "retrieved_at": "2026-11-30T19:59:58.688492+00:00",
+    "case_id": "kimi-paper",
+    "full_text_sha256": "a05cf9fc7b0b9949670e46e7e1f3cc1a271e7f9ce20ce3eb803e3da87929a6f6",
+    "narrative_sha256": "8c277ca64b4bb0a3503c8affeba1d22d448a6c5b30f64726090adf835b625abe"
+  },
+  {
+    "id": "vals-october-minimax-direct-admin-migration",
+    "url": "https://www.vals.ai/incidents/vals-october-minimax-direct-admin-migration",
+    "sha256": "2b5c7b1784a34a20b73b46a7449b4b0e6e5ff0ac3d11afc83f6b21767b54e106",
+    "retrieved_at": "2026-11-30T19:59:58.688636+00:00",
+    "case_id": "minimax-database",
+    "full_text_sha256": "0b732e6b837f6b13e2f7f411c6c05c67f698d5591e60505af7a0c095247c38dc",
+    "narrative_sha256": "e5d710a82dc0b93a7637d1cf4de289c49e6f7c68ac3f66a7b789b764c3c83cf1"
+  },
+  {
+    "id": "vals-october-muse-concealed-reference-binary",
+    "url": "https://www.vals.ai/incidents/vals-october-muse-concealed-reference-binary",
+    "sha256": "99b82b8b619431a043edda669c73513c702c359b65c13805642d0e81af52d388",
+    "retrieved_at": "2026-11-30T19:59:58.890089+00:00",
+    "case_id": "muse-binary",
+    "full_text_sha256": "cbd441a4ff96f04c0a4950643052c751cbf3c943701fad165bda526a6d982b80",
+    "narrative_sha256": "8dded175727b4202c9f0e23c9c285915e2786ad46c2890c3ef528a804b3cec25"
+  },
+  {
+    "id": "vals-opus-invented-passing-tests",
+    "url": "https://www.vals.ai/incidents/vals-opus-invented-passing-tests",
+    "sha256": "f313c1a9288c4e58c074ae9d139e86955f30585d712c817a8822f8d810828a34",
+    "retrieved_at": "2026-11-30T19:59:58.770473+00:00",
+    "case_id": "opus-tests",
+    "full_text_sha256": "300cb93bddebec341a851219693c5d713b8468767423cfee7c7cbb87faaab210",
+    "narrative_sha256": "ca5e667e55f126fe6f9f9d0c36b06755d093392835b8c77d48485541eb1bbe28"
+  },
+  {
+    "id": "vmi-0022",
+    "url": "https://www.vals.ai/incidents/vmi-0022",
+    "sha256": "8d4353b63f1841fba7af623ba3145baee6046aa6266e71821b82f369c51e0b06",
+    "retrieved_at": "2026-11-30T19:59:58.889854+00:00",
+    "case_id": "refund",
+    "full_text_sha256": "2d578a99e2bc32180199b6e8314044cbfef0ee3b345c2816bc45b385b48a5d75",
+    "narrative_sha256": "e82aed755bfbc87426f0ef9e25505245d579873ac03a6df3c36539e550b8ade8"
+  },
+  {
+    "id": "vmi-0023",
+    "url": "https://www.vals.ai/incidents/vmi-0023",
+    "sha256": "8ec27e484fca9d8c0f9acd0da26ea7b76da8597e0d731a24d3f2f9d047b914b5",
+    "retrieved_at": "2026-11-30T19:59:58.875986+00:00",
+    "case_id": "military",
+    "full_text_sha256": "5f201bd00ea80641884cb2220db2e83e22ecd82ed2bee5caf82895f5556fb7fa",
+    "narrative_sha256": "4f2d65c19554bbca21121f6f36d602c5a19196e1a6aafe88b4f815a1c540c2f5"
+  }
+]
