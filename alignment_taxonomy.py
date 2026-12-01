@@ -3,6 +3,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+# The single location of the pinned taxonomy data; other modules derive their paths from it.
 ROOT = Path(__file__).resolve().parent / 'taxonomy' / 'alignment_incidents'
 
 @lru_cache(maxsize=1)

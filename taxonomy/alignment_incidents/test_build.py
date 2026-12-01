@@ -1,3 +1,4 @@
+"""Tests that the taxonomy build is reproducible and audits its pinned source."""
 import contextlib
 import hashlib
 import io

@@ -3,10 +3,11 @@ import hashlib
 import json
 import re
 from functools import lru_cache
-from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-ROOT = Path(__file__).resolve().parent / 'taxonomy/alignment_incidents/external'
+import alignment_taxonomy
+
+ROOT = alignment_taxonomy.ROOT / 'external'
 
 
 def canonical_url(url):

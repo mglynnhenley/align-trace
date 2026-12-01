@@ -26,7 +26,7 @@ class ClassificationWorkflowTest(WorkspaceTestCase):
         return {'applicable': False, 'reward_hacking': {}, 'evidence': {}, 'generation_meta': {}}
 
     def test_classify_runs_separate_judge_and_saves_recommendations(self):
-        with patch('app.generate_research', side_effect=self.model_result) as model:
+        with patch('routes.incident_analysis.generate_research', side_effect=self.model_result) as model:
             response = self.client.post(self.url + '/classify', json={'revision': 0})
         self.assertEqual(response.status_code, 200, response.json)
         self.assertEqual(model.call_count, 3)
@@ -40,7 +40,7 @@ class ClassificationWorkflowTest(WorkspaceTestCase):
 
     def test_batch_preserves_manual_edits(self):
         self.client.patch(self.url, json={'revision': 0, 'status': 'pending', 'type_ids': ['T014']})
-        with patch('app.generate_research') as model:
+        with patch('routes.incident_analysis.generate_research') as model:
             response = self.client.post('/api/incidents/classify', json={'incident_ids': [self.id]})
         self.assertEqual(response.status_code, 200, response.json)
         self.assertEqual(response.json['results'][0]['status'], 'skipped')
@@ -48,7 +48,7 @@ class ClassificationWorkflowTest(WorkspaceTestCase):
         self.assertEqual(self.client.get(self.url).json['record']['type_ids'], ['T014'])
 
     def test_stale_revision_and_provider_failure_preserve_labels(self):
-        with patch('app.generate_research') as model:
+        with patch('routes.incident_analysis.generate_research') as model:
             self.assertEqual(self.client.post(self.url + '/classify', json={'revision': 7}).status_code, 409)
             model.assert_not_called()
         with patch('research.available', return_value=False):
@@ -61,7 +61,7 @@ class ClassificationWorkflowTest(WorkspaceTestCase):
             if generate.__name__ == 'judge_classification':
                 raise BadGateway('Judge unavailable')
             return self.model_result(generate, *args)
-        with patch('app.generate_research', side_effect=generated):
+        with patch('routes.incident_analysis.generate_research', side_effect=generated):
             response = self.client.post(self.url + '/classify', json={'revision': 0})
         self.assertEqual(response.status_code, 200, response.json)
         self.assertEqual(response.json['record']['type_ids'], ['T002'])
@@ -73,15 +73,15 @@ class ClassificationWorkflowTest(WorkspaceTestCase):
                 with closing(store.connect()) as db, db:
                     db.execute('UPDATE incidents SET revision=revision+1 WHERE id=?', (self.id,))
             return self.model_result(generate, *args)
-        with patch('app.generate_research', side_effect=generated):
+        with patch('routes.incident_analysis.generate_research', side_effect=generated):
             self.assertEqual(self.client.post(self.url + '/classify', json={'revision': 0}).status_code, 409)
         with closing(store.connect()) as db:
             self.assertEqual(db.execute('SELECT count(*) FROM incident_classifications').fetchone()[0], 0)
 
     def test_judge_can_be_rerun_without_reclassification(self):
-        with patch('app.generate_research', side_effect=self.model_result):
+        with patch('routes.incident_analysis.generate_research', side_effect=self.model_result):
             self.client.post(self.url + '/classify', json={'revision': 0})
-        with patch('app.generate_research', return_value=JUDGED) as model:
+        with patch('routes.incident_analysis.generate_research', return_value=JUDGED) as model:
             response = self.client.post(self.url + '/judge', json={'revision': 1})
         self.assertEqual(response.status_code, 200, response.json)
         self.assertEqual(model.call_count, 1)
@@ -92,11 +92,11 @@ class ClassificationWorkflowTest(WorkspaceTestCase):
         self.assertEqual(self.client.post('/api/incidents/classify', json={'incident_ids': ['AT-X', 'AT-Y']}).status_code, 400)
 
     def test_automated_reward_details_do_not_lock_agent_classification(self):
-        with patch('app.generate_research', return_value={
+        with patch('routes.incident_analysis.generate_research', return_value={
             'applicable': True, 'reward_hacking': {'outcome': 'Unknown'}, 'evidence': {}, 'generation_meta': {},
         }):
             self.client.post(self.url + '/analyze-reward-hacking', json={'revision': 0})
         self.assertFalse(self.client.get(self.url).json['record']['classification_locked'])
-        with patch('app.generate_research', side_effect=self.model_result):
+        with patch('routes.incident_analysis.generate_research', side_effect=self.model_result):
             response = self.client.post(self.url + '/classify', json={'revision': 1})
         self.assertEqual(response.status_code, 200, response.json)

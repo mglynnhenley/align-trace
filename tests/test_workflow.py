@@ -10,7 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from app import app, task_mining_seed
+from app import app
+from routes.ideation import task_mining_seed
 import store
 import incident_discovery
 import vals_incidents

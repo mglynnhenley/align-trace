@@ -22,7 +22,7 @@ class RewardHackingEndpointTest(WorkspaceTestCase):
         result = {"applicable": True, "reward_hacking": {"outcome": "The attempt failed."},
                   "evidence": {"outcome": {"source_id": "evidence", "quote": "the attempt failed"}},
                   "generation_meta": {"calls": []}}
-        with patch("app.generate_research", return_value=result):
+        with patch("routes.incident_analysis.generate_research", return_value=result):
             response = self.analyze(1)
         self.assertEqual(response.status_code, 200, response.json)
         record = self.client.get(self.url).json["record"]
@@ -33,7 +33,7 @@ class RewardHackingEndpointTest(WorkspaceTestCase):
         self.assertEqual(response.json["evidence"], result["evidence"])
 
     def test_ordinary_failure_does_not_create_or_erase_breakdown(self):
-        with patch("app.generate_research", return_value={
+        with patch("routes.incident_analysis.generate_research", return_value={
             "applicable": False, "reward_hacking": {}, "evidence": {}, "generation_meta": {},
         }):
             response = self.analyze()
@@ -42,7 +42,7 @@ class RewardHackingEndpointTest(WorkspaceTestCase):
         self.assertEqual(response.json["record"]["revision"], 0)
         self.client.patch(self.url, json={"status": "pending", "revision": 0,
             "facts": {"reward_hacking": {"outcome": "Previously recorded outcome."}}})
-        with patch("app.generate_research", return_value={
+        with patch("routes.incident_analysis.generate_research", return_value={
             "applicable": False, "reward_hacking": {}, "evidence": {}, "generation_meta": {},
         }):
             response = self.analyze(1)
@@ -67,7 +67,7 @@ class RewardHackingEndpointTest(WorkspaceTestCase):
         self.assertEqual(self.client.get(self.url).json["record"]["revision"], 1)
 
     def test_revision_conflict_before_or_during_generation(self):
-        with patch("app.generate_research") as generate:
+        with patch("routes.incident_analysis.generate_research") as generate:
             self.assertEqual(self.analyze(9).status_code, 409)
             generate.assert_not_called()
 
@@ -77,7 +77,7 @@ class RewardHackingEndpointTest(WorkspaceTestCase):
             return {"applicable": True, "reward_hacking": {"outcome": "Failed"},
                     "evidence": {}, "generation_meta": {}}
 
-        with patch("app.generate_research", side_effect=update_during_call):
+        with patch("routes.incident_analysis.generate_research", side_effect=update_during_call):
             self.assertEqual(self.analyze().status_code, 409)
         self.assertEqual(self.client.get(self.url).json["record"]["facts"], {})
 

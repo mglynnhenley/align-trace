@@ -1,5 +1,7 @@
 """The research browser is complete without a workbook or a live model connection."""
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 import alignment_taxonomy
 import external_catalogs
@@ -11,7 +13,8 @@ class AlignmentTaxonomyUITests(unittest.TestCase):
         self.client = app.test_client()
 
     def test_preloaded_snapshot_needs_neither_database_nor_provider(self):
-        with patch('store.connect', side_effect=AssertionError('Unexpected database call')), patch('research.client.send', side_effect=AssertionError('Unexpected model call')):
+        missing_db = Path(tempfile.mkdtemp()) / 'absent.sqlite3'
+        with patch('store.DB', missing_db), patch('store.connect', side_effect=AssertionError('Unexpected database call')), patch('research.client.send', side_effect=AssertionError('Unexpected model call')):
             response = self.client.get('/api/alignment-taxonomy')
         self.assertEqual(response.status_code, 200)
         data = response.get_json()

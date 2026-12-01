@@ -1,0 +1,14 @@
+"""HTTP routes, one blueprint per area of the workbench."""
+
+from routes import conditions, drafts, exports, ideation, incident_analysis, incidents, taxonomy, workspace
+
+BLUEPRINTS = (
+    workspace.blueprint,
+    taxonomy.blueprint,
+    incidents.blueprint,
+    incident_analysis.blueprint,
+    conditions.blueprint,
+    drafts.blueprint,
+    ideation.blueprint,
+    exports.blueprint,
+)

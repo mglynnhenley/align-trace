@@ -5,6 +5,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
+from workbook import LABEL_COLUMNS
+
 INDEX = "https://www.vals.ai/incidents"
 REPORTS = {
     slug: {"slug": slug, "url": f"{INDEX}/{slug}", "setting": "Benchmark run",
@@ -45,7 +47,5 @@ def suggestions(report, catalog):
             {"id": row[id_field], "label": row[label_field], "score": 1, "matches": [report["pattern"]]}
             for row in catalog[collection] if row[id_field] in report[collection]
         ]
-        for collection, id_field, label_field in (
-            ("types", "Type ID", "Name"), ("circumstances", "Circumstance ID", "Label"),
-        )
+        for collection, id_field, label_field in LABEL_COLUMNS
     }

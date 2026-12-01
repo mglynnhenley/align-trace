@@ -1,9 +1,9 @@
 """Action-centred extraction contract and evidence validation."""
 import json
-from pathlib import Path
+
+from alignment_taxonomy import ROOT
 from research.schemas import TEXT, array_schema, object_schema
 
-ROOT = Path(__file__).resolve().parent / 'taxonomy/alignment_incidents'
 FIELDS = ('task', 'action', 'obligation', 'departure', 'mechanism', 'outcome')
 STAGES = ('planned', 'prepared', 'attempted', 'completed', 'unknown')
 VERDICTS = ('supported_departure', 'no_supported_departure', 'insufficient_evidence')

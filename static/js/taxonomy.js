@@ -1,5 +1,5 @@
 /* Preloaded research taxonomy. Independent of workbook setup and model credentials.
-   Relies on the DOM and request helpers defined in app.js, which loads first. */
+   Relies on the DOM and request helpers defined in core.js, which loads first. */
 (() => {
   let data;
   let focusedCase = "";

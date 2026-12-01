@@ -56,10 +56,10 @@ class BehaviourOnlyEndpointTests(WorkspaceTestCase):
         def model(generate, record, catalog, *rest):
             seen.setdefault(generate.__name__, [row['Type ID'] for row in catalog['types']])
             if generate.__name__ == 'classify_incident':
-                return {'type_ids': ['T002'], 'circumstance_ids': [], 'generation_meta': {},
+                return {'type_ids': ['T014'], 'circumstance_ids': [], 'generation_meta': {},
                         'evidence': {'types': [], 'circumstances': []}}
             return {'verdict': 'sound', 'findings': [], 'recipe_recommendations': [], 'generation_meta': {}}
-        with patch('app.generate_research', side_effect=model):
+        with patch('routes.incident_analysis.generate_research', side_effect=model):
             response = self.client.post(self.url + '/classify', json={'revision': 0})
         self.assertEqual(response.status_code, 200, response.json)
         self.assertEqual(seen['classify_incident'], ['T002', 'T014'])

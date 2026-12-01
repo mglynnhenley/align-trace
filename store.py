@@ -10,6 +10,10 @@ from workbook import digest, now
 
 DB = Path(os.environ.get("ALIGNTRACE_DB", Path.home() / ".local/share/aligntrace/aligntrace.sqlite3"))
 
+# Types that explain why behaviour occurred (emergent misalignment, alignment faking) rather than
+# describe what an agent did. They stay in the taxonomy as research context but are never incident labels.
+EXPLANATION_TYPE_IDS = frozenset({"T005", "T009"})
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS catalog_versions (
     id TEXT PRIMARY KEY, data TEXT NOT NULL, imported_at TEXT NOT NULL
@@ -96,10 +100,16 @@ def has_column(db, table, column):
     return any(row["name"] == column for row in db.execute(f"PRAGMA table_info({table})"))
 
 
+def incident_catalog(catalog):
+    """Return a copy of the catalog whose types are limited to observable behaviour."""
+    return {**catalog, "types": [row for row in catalog.get("types", []) if row["Type ID"] not in EXPLANATION_TYPE_IDS]}
+
+
 def suggested_labels(catalog, suggestions):
-    """Return unique suggested IDs belonging to the incident's pinned taxonomy."""
+    """Return unique suggested IDs belonging to the incident's pinned taxonomy, behaviour types only."""
     if not isinstance(suggestions, dict):
         return ([], [])
+    catalog = incident_catalog(catalog)
     result = []
     for collection, id_field in (("types", "Type ID"), ("circumstances", "Circumstance ID")):
         valid = {row[id_field] for row in catalog.get(collection, [])}

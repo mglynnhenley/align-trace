@@ -3,6 +3,8 @@
 import json
 import time
 
+from workbook import LABEL_COLUMNS
+
 from .client import request_response
 from .errors import ResearchError
 from .incidents import incident_sources
@@ -37,9 +39,7 @@ TOOLS = [
 
 def taxonomy_entries(catalog):
     result = {}
-    for collection, id_field, name_field in (
-        ('types', 'Type ID', 'Name'), ('circumstances', 'Circumstance ID', 'Label'),
-    ):
+    for collection, id_field, name_field in LABEL_COLUMNS:
         result[collection] = [
             {'id': row[id_field], 'name': row[name_field], 'definition': row.get('Definition', '')}
             for row in catalog[collection]

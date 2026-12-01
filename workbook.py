@@ -13,9 +13,13 @@ WORKBOOK = "https://docs.google.com/spreadsheets/d/11N_Sw1VJzn07w3bPbe8Um3QLCq7t
 EXPORT = WORKBOOK + "/export?format=xlsx"
 NS = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+TYPE_COLUMNS = ("types", "Type ID", "Name")
+CIRCUMSTANCE_COLUMNS = ("circumstances", "Circumstance ID", "Label")
+# (collection, ID column, display-name column) for each collection that suggestions are drawn from.
+LABEL_COLUMNS = (TYPE_COLUMNS, CIRCUMSTANCE_COLUMNS)
 SHEETS = {
-    "Misalignment types": ("types", "Type ID", "Name"),
-    "Circumstances": ("circumstances", "Circumstance ID", "Label"),
+    "Misalignment types": TYPE_COLUMNS,
+    "Circumstances": CIRCUMSTANCE_COLUMNS,
     "Type–circumstance mappings": ("mappings", "Mapping ID", "Type ID"),
     "Evidence ledger": ("evidence", "Evidence ID", "Observed behavior"),
     "Sources": ("sources", "Source ID", "Title"),

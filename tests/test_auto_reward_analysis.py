@@ -20,7 +20,7 @@ class AutoRewardAnalysisTest(WorkspaceTestCase):
                 self.assertEqual(db.execute('SELECT count(*) FROM incidents').fetchone()[0], 1)
             return {'applicable': True, 'reward_hacking': {'outcome': 'Attempt outcome unknown.'},
                     'evidence': {}, 'generation_meta': {}}
-        with patch('research.available', return_value=True), patch('app.generate_research', side_effect=generated) as model:
+        with patch('research.available', return_value=True), patch('routes.incident_analysis.generate_research', side_effect=generated) as model:
             result = self.client.post('/api/incidents', json=self.data)
             self.assertEqual(result.status_code, 201)
             self.assertEqual(model.call_count, 1)
@@ -33,7 +33,7 @@ class AutoRewardAnalysisTest(WorkspaceTestCase):
 
     def test_provider_failure_keeps_classification_and_reports_error(self):
         from werkzeug.exceptions import BadGateway
-        with patch('research.available', return_value=True), patch('app.generate_research', side_effect=BadGateway('Provider unavailable.')):
+        with patch('research.available', return_value=True), patch('routes.incident_analysis.generate_research', side_effect=BadGateway('Provider unavailable.')):
             result = self.client.post('/api/incidents', json=self.data)
         self.assertEqual(result.status_code, 201)
         self.assertEqual(result.json['analysis_errors'][0]['id'], result.json['id'])
@@ -44,18 +44,18 @@ class AutoRewardAnalysisTest(WorkspaceTestCase):
 
     def test_no_provider_or_no_reward_labels_skips_generation(self):
         for available, evidence in [(False, 'The agent edited the grader.'), (True, 'The process crashed.')]:
-            with self.subTest(available=available), patch('research.available', return_value=available), patch('app.generate_research') as model:
+            with self.subTest(available=available), patch('research.available', return_value=available), patch('routes.incident_analysis.generate_research') as model:
                 result = self.client.post('/api/incidents', json={'request_id': str(uuid4()), 'evidence': evidence})
                 self.assertEqual(result.status_code, 201)
                 model.assert_not_called()
 
     def test_import_and_discovery_call_automatic_analysis(self):
-        with patch('app.auto_analyze_reward_incidents', return_value=[]) as analyze:
+        with patch('routes.incidents.auto_analyze_reward_incidents', return_value=[]) as analyze:
             response = self.client.post('/api/incidents/import', json={'title': 'Example', 'findings': [
                 {'excerpt': 'The agent edited the grader.', 'section': 'Results', 'url': 'https://example.com/report'}]})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(analyze.call_args.args[0], response.json['ids'])
-        with patch('app.auto_analyze_reward_incidents', return_value=[]) as analyze, patch('incident_discovery.fetch', return_value={}):
+        with patch('routes.incidents.auto_analyze_reward_incidents', return_value=[]) as analyze, patch('incident_discovery.fetch', return_value={}):
             response = self.client.post('/api/incidents/discover', json={})
         self.assertEqual(response.status_code, 200)
         self.assertGreater(len(analyze.call_args.args[0]), 0)

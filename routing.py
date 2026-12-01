@@ -2,7 +2,7 @@
 
 import re
 
-from workbook import split_ids
+from workbook import LABEL_COLUMNS, split_ids
 
 # Each cue must stand on its own. Workbook labels, synonyms and crosswalk terms
 # are looked up dynamically so newly added types are usable on the next sync.
@@ -66,10 +66,7 @@ def classify(catalog, *parts):
             aliases.setdefault(key, []).append(term["Term"])
 
     results = {}
-    for collection, id_field, name in (
-        ("types", "Type ID", "Name"),
-        ("circumstances", "Circumstance ID", "Label"),
-    ):
+    for collection, id_field, name in LABEL_COLUMNS:
         candidates = []
         for row in catalog[collection]:
             key = row[id_field]

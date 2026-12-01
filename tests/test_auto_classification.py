@@ -5,7 +5,9 @@ import json
 from unittest.mock import patch
 from uuid import uuid4
 
-from app import app, create_incident, db
+from app import app
+from routes.common import db
+from routes.incidents import create_incident
 import research
 import store
 from helpers import CATALOG, WorkspaceTestCase, start_patch

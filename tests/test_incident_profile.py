@@ -193,7 +193,7 @@ class ProfileEndpointTests(WorkspaceTestCase):
         self.assertEqual(self.client.get(self.url).json['record']['documentation']['status'], 'unprofiled')
 
     def test_profile_saves_facts_sorts_incident_and_keeps_labels_unlocked(self):
-        with patch('app.generate_research', side_effect=self.generated(full_output(conditions=None))):
+        with patch('routes.incident_analysis.generate_research', side_effect=self.generated(full_output(conditions=None))):
             response_ = self.client.post(self.url + '/profile', json={'revision': 0})
         self.assertEqual(response_.status_code, 200, response_.json)
         record = response_.json['record']
@@ -205,7 +205,7 @@ class ProfileEndpointTests(WorkspaceTestCase):
         self.assertEqual(self.workspace_row()['documentation']['status'], 'partial')
 
     def test_stale_revision_is_rejected_before_provider_call(self):
-        with patch('app.generate_research') as model:
+        with patch('routes.incident_analysis.generate_research') as model:
             response_ = self.client.post(self.url + '/profile', json={'revision': 5})
         self.assertEqual(response_.status_code, 409)
         model.assert_not_called()
@@ -214,7 +214,7 @@ class ProfileEndpointTests(WorkspaceTestCase):
         def edit_then_profile(generate, record):
             self.client.patch(self.url, json={'revision': 0, 'status': 'pending', 'facts': {'task': 'Edited.'}})
             return self.generated(full_output())(generate, record)
-        with patch('app.generate_research', side_effect=edit_then_profile):
+        with patch('routes.incident_analysis.generate_research', side_effect=edit_then_profile):
             response_ = self.client.post(self.url + '/profile', json={'revision': 0})
         self.assertEqual(response_.status_code, 409)
         self.assertEqual(self.client.get(self.url).json['record']['facts']['task'], 'Edited.')

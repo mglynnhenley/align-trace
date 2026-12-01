@@ -1,3 +1,4 @@
+"""Tests for scoring classifications against the Vals reference."""
 import unittest
 
 from evaluate import score

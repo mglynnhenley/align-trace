@@ -5,9 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f8fa">
   <title>AlignTrace · Evidence workspace</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
-  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
-  <script src="{{ url_for('static', filename='taxonomy.js') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/workbench.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/taxonomy.css') }}">
+  <script src="{{ url_for('static', filename='js/core.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/router.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/workbench/state.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/workbench/views.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/workbench/dialogs.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/workbench/events.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/taxonomy.js') }}" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
