@@ -1,0 +1,124 @@
+/* Environments and task mining. Research results sit beside the researcher's notes; sourced and assumed content stay visibly distinct. */
+[data-view="environments"] h1, [data-view="mining"] h1 { font: 700 clamp(28px, 3vw, 40px)/1.2 var(--font); }
+[data-view="environments"] .page-head > div, [data-view="mining"] .page-head > div { min-width: 0; }
+
+.stacked-form { padding: 20px 21px 0; }
+.stacked-form > label, .stacked-form details > label { margin: 16px 0 6px; }
+.stacked-form > label:first-child { margin-top: 0; }
+.stacked-form .form-footer { margin-top: 20px; }
+
+.environment-layout { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.environment-sidebar { display: grid; gap: 20px; }
+.environment-row { display: grid; gap: 4px; padding: 14px 20px; border-top: 1px solid var(--border); }
+.environment-row:first-child { border-top: 0; }
+.environment-row:hover { background: var(--field); }
+.environment-row[aria-current="page"] { background: var(--surface-hover); box-shadow: inset 3px 0 var(--accent); }
+.environment-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-muted); font-size: 13px; }
+.environment-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--faint); font-size: 12px; }
+
+.environment-detail { padding: 24px; }
+.environment-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.environment-head h2 { font-size: 26px; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.environment-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.environment-task-count { margin-top: 6px; color: var(--text-muted); font-size: 13px; }
+.environment-section { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--border); }
+.environment-section > h3 { font-size: 19px; }
+.environment-section .stacked-form { padding: 12px 0 0; }
+.environment-section .form-footer { margin-inline: 0; padding-inline: 0; }
+.section-intro { margin-top: 6px; max-width: 75ch; font-size: 14px; }
+.research-launch { margin-top: 16px; }
+.research-launch label { margin-bottom: 6px; }
+
+.run-status { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+.run-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.run-queued, .run-running { color: var(--accent); }
+.run-running::before { animation: pulse 1.2s ease-in-out infinite; }
+.run-completed { color: var(--doc-detailed); }
+.run-partial { color: var(--warning); }
+.run-failed { color: var(--error); }
+.run-cancelled, .run-not_researched { color: var(--faint); }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .run-running::before { animation: none; } }
+
+.run-progress { margin-top: 20px; padding: 16px; background: var(--field); border: 1px solid var(--border); border-radius: var(--radius); }
+.run-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; }
+.run-warning, .run-warning-list { margin-top: 10px; color: var(--warning); font-size: 13px; }
+.run-warning-list { padding-left: 18px; }
+.run-steps { list-style: none; display: grid; gap: 10px; margin: 14px 0 0; padding: 0; }
+.run-steps li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 14px; }
+.run-steps p { font-size: 13px; margin-top: 2px; }
+.step-state { font: 11px/1.6 var(--mono); color: var(--faint); text-transform: uppercase; letter-spacing: .04em; }
+.step-running .step-state { color: var(--accent); }
+.step-done .step-state { color: var(--doc-detailed); }
+.step-failed .step-state, .step-error { color: var(--error); }
+.run-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; font-size: 13px; }
+.run-actions:empty { display: none; }
+.run-history { margin-top: 20px; }
+.run-history ul { list-style: none; padding: 0; display: grid; gap: 6px; }
+
+.basis { display: inline-flex; padding: 1px 6px; border-radius: 4px; font: 10px/1.6 var(--mono); text-transform: uppercase; letter-spacing: .05em; vertical-align: 1px; }
+.basis-sourced { color: var(--doc-detailed); border: 1px solid currentColor; }
+.basis-assumption { color: var(--warning); border: 1px dashed currentColor; }
+.dossier, .findings, .gaps { margin-top: 26px; }
+.dossier h4, .findings h4, .gaps h4, .guidance h4 { font-size: 15px; margin: 18px 0 8px; }
+.dossier > h4:first-child, .findings > h4:first-child, .gaps > h4:first-child { margin-top: 0; }
+.dossier-paragraph { margin-top: 10px; max-width: 80ch; }
+.dossier-workflows { padding-left: 18px; display: grid; gap: 10px; }
+.dossier-workflows p { max-width: 75ch; }
+.finding-refs { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 4px; }
+.finding-refs a { font: 10px/1.6 var(--mono); color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.finding-group h5 { margin: 16px 0 4px; font-size: 13px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; }
+.finding { padding: 12px 0; border-top: 1px solid var(--border); max-width: 85ch; transition: background .6s; }
+.finding.highlight { background: var(--surface-hover); }
+.finding.review-dismissed { opacity: .58; }
+.finding-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.finding-review { margin-left: auto; font-size: 12px; color: var(--faint); }
+.review-accepted .finding-review { color: var(--doc-detailed); font-weight: 600; }
+.finding-actions { display: flex; gap: 8px; margin-top: 8px; }
+.finding-actions .button { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+.fact-quote cite a { color: var(--accent); text-decoration: underline; }
+.gaps ul { padding-left: 18px; display: grid; gap: 6px; }
+
+.mining-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.mining-definition { margin-top: 10px; padding: 12px 14px; background: var(--field); border: 1px solid var(--border); border-radius: var(--radius); font-size: 14px; }
+.mining-definition .definition-list { margin-top: 10px; }
+.check-grid { display: grid; gap: 8px; margin-top: 10px; max-height: 260px; overflow: auto; }
+.check-option { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; font-size: 13px; }
+.check-option input { margin-top: 3px; flex: none; }
+#mining-count { max-width: 120px; }
+#mining-runs { padding: 0 21px 21px; }
+#mining-runs > .empty { padding-inline: 0; }
+.mining-run h3 { margin-top: 18px; font-size: 17px; }
+.guidance { margin-top: 16px; font-size: 14px; }
+.guidance > p { margin-top: 6px; }
+.reference-list { padding-left: 18px; display: grid; gap: 10px; margin: 10px 0 0; font-size: 14px; }
+
+.candidate-panel { margin-top: 20px; }
+.candidate-card { padding: 20px 21px; border-top: 1px solid var(--border); }
+.candidate-card:first-child { border-top: 0; }
+.candidate-card.status-shortlisted { box-shadow: inset 3px 0 var(--accent); }
+.candidate-card.status-rejected { opacity: .62; }
+.candidate-head h3 { font-size: 18px; letter-spacing: -.01em; }
+.candidate-meta { margin-top: 4px; color: var(--text-muted); font-size: 13px; }
+.candidate-fields { display: grid; grid-template-columns: minmax(130px, 200px) minmax(0, 1fr); gap: 8px 16px; margin: 14px 0 0; font-size: 14px; max-width: 110ch; }
+.candidate-fields dt { color: var(--faint); font-size: 13px; }
+.candidate-fields dd { margin: 0; overflow-wrap: anywhere; }
+.candidate-more { margin-top: 12px; }
+.candidate-more > summary { width: fit-content; color: var(--accent); cursor: pointer; font-size: 13px; font-weight: 600; }
+.candidate-evidence, .candidate-caveats { margin-top: 16px; max-width: 100ch; }
+.candidate-evidence h4, .candidate-caveats h4 { font-size: 14px; }
+.candidate-caveats ul { padding-left: 18px; margin: 6px 0 0; font-size: 14px; }
+.candidate-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.candidate-actions select { width: auto; min-height: 38px; font-size: 13px; }
+.candidate-editor { padding: 0; }
+.candidate-editor .form-footer { margin-inline: 0; padding-inline: 0; }
+
+@media (max-width: 1080px) {
+  .environment-layout, .mining-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  .environment-detail { padding: 18px; }
+  .candidate-fields { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .candidate-fields dd { margin-bottom: 8px; }
+  .run-steps li { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}

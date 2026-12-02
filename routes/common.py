@@ -173,11 +173,15 @@ def save_draft(draft, evidence_id, version):
     return draft_id, result.rowcount
 
 
-def generate_research(generate, *args, **options):
-    """Run a model-backed generator, mapping provider problems to 503/502 and attaching trace metadata."""
+def require_provider():
     if not research.available():
         abort(503, description="OpenRouter is not connected. Set OPENROUTER_API_KEY (or "
               "ALIGNTRACE_OPENROUTER_API_KEY) in the server environment, then restart the server.")
+
+
+def generate_research(generate, *args, **options):
+    """Run a model-backed generator, mapping provider problems to 503/502 and attaching trace metadata."""
+    require_provider()
     try:
         with research.trace() as trace:
             result = generate(*args, **options)

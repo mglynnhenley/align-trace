@@ -19,6 +19,37 @@ TOOLS = [
 ]
 
 
+def cited_pages(response, prefix, section, *, limit, excerpt_limit=1500):
+    """Unique public pages cited by a web-search response, as references with IDs prefix1, prefix2, ...
+
+    Only url_citation annotations with an excerpt count; the model's own summary text is never used as evidence.
+    """
+    pages = {}
+    for item in response.get("output") or []:
+        if item.get("type") != "message":
+            continue
+        for part in item.get("content") or []:
+            for annotation in part.get("annotations") or []:
+                if annotation.get("type") != "url_citation":
+                    continue
+                url = annotation.get("url", "")
+                excerpt = annotation.get("content") or ""
+                if not isinstance(url, str) or not isinstance(excerpt, str) or not excerpt.strip():
+                    continue
+                try:
+                    normalized = extract.normalize_url(url)
+                except ValueError:
+                    continue
+                if normalized not in pages:
+                    pages[normalized] = {"id": f"{prefix}{len(pages) + 1}",
+                                         "title": str(annotation.get("title") or normalized)[:250],
+                                         "section": section, "url": normalized,
+                                         "excerpt": excerpt.strip()[:excerpt_limit]}
+                if len(pages) == limit:
+                    return list(pages.values())
+    return list(pages.values())
+
+
 def find_evidence(catalog, query, selected_type, *, circumstances=(), evidence_id=""):
     terms = set(re.findall(r"[a-z0-9-]{3,}", query[:220].lower()))
     conditions = set(circumstances)
