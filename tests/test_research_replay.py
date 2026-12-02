@@ -144,6 +144,7 @@ class ResearchReplayTest(unittest.TestCase):
         failure = urllib.error.HTTPError("https://openrouter.ai", 429, "Too many requests", {}, None)
         with patch.object(research.client.urllib.request, "urlopen",
                           side_effect=provider({"workflow_search": failure})), \
+                patch.object(research.client, "BACKOFF_SECONDS", 0), \
                 cassette.use(self.recording, "record"):
             self.assertEqual(research.public_workflow_findings(base, time.monotonic() + 30), ([], "unavailable"))
         [entry] = [json.loads(line) for line in self.recording.read_text().splitlines()]

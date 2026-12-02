@@ -97,3 +97,7 @@
 .action-fact .muted { font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; }
 .action-unit blockquote { overflow-wrap: anywhere; }
 .action-unit .alignment-term-body > .text-action { display: inline-block; margin-top: 20px; }
+
+/* Long sections show a few entries first; the rest expand in place. */
+.alignment-group h2 .section-count { margin-left: 10px; font: 500 13px/1 var(--font); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.alignment-group > .source-history-row { padding: 16px 0 0; }

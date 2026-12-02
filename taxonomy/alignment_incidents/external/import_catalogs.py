@@ -4,18 +4,23 @@ Run from repository root with PYTHONPATH=. and provider environment loaded for -
 Rebuilding does not fetch the network. Original source labels and severity are never model answers.
 """
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 import re
+import sys
+import time
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import closing, nullcontext
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import closing, contextmanager, nullcontext
+from itertools import islice
 from pathlib import Path
 
 import alignment_taxonomy
 import external_catalogs
 import research.cassette
+import research.client
 import store
 import taxonomy_sources
 
@@ -112,24 +117,17 @@ def select(records,limit):
     return selected
 
 
-def run(db_path,limit=0,workers=3,analyze_all=False,fallback_model=None):
+def run(db_path,limit=0,workers=3,analyze_all=False,fallback_model=None,max_consecutive_failures=5):
+    """Rebuild imports.json, analyzing the selection first if asked. Returns the analysis tally, or None."""
     catalogs,records=normalize()
     store.DB=Path(db_path).resolve()
     selected=select_all(records) if analyze_all else select(records,limit)
     previous=external_catalogs.bundle()
-    prior={s['id']:s for s in previous['sources']}
-    # Stable source IDs + evidence hashes make repeated imports resumable and idempotent.
-    with closing(store.connect()) as db,db:
-        db.execute(taxonomy_sources.TABLE)
-        for record in records:
-            sid=record['id']; row=db.execute('SELECT data FROM taxonomy_sources WHERE id=?',(sid,)).fetchone()
-            saved=json.loads(row['data']) if row else prior.get(sid)
-            if saved and saved.get('evidence_sha256')==record['evidence_sha256']:
-                record.update({k:saved[k] for k in ('status','result','error','model','declined_by','taxonomy_version','action_model_version','import_adjustments') if k in saved})
-            db.execute('INSERT OR REPLACE INTO taxonomy_sources VALUES (?,?)',(sid,json.dumps(record)))
+    sync_records(records,{s['id']:s for s in previous['sources']})
+    tally=None
     if limit or analyze_all:
         states={r['id']:r['status'] for r in records}
-        analyze_selected(selected,states,workers,fallback_model)
+        tally=analyze_selected(selected,states,workers,fallback_model,max_consecutive_failures)
     with closing(store.connect()) as db:
         saved={row['id']:json.loads(row['data']) for row in db.execute('SELECT id,data FROM taxonomy_sources')}
     records=[saved[r['id']] for r in records]
@@ -142,6 +140,32 @@ def run(db_path,limit=0,workers=3,analyze_all=False,fallback_model=None):
     output=ROOT/'imports.json'; temporary=output.with_suffix('.json.tmp')
     temporary.write_text(encode(report)); temporary.replace(output)
     print('IMPORT',len(records),'source records',report['counts'],flush=True)
+    return tally
+
+
+def sync_records(records,prior):
+    """Carry saved progress onto freshly normalized records and write them all to the database."""
+    # Stable source IDs + evidence hashes make repeated imports resumable and idempotent.
+    with closing(store.connect()) as db,db:
+        db.execute(taxonomy_sources.TABLE)
+        for record in records:
+            sid=record['id']; row=db.execute('SELECT data FROM taxonomy_sources WHERE id=?',(sid,)).fetchone()
+            saved=json.loads(row['data']) if row else prior.get(sid)
+            if saved and saved.get('evidence_sha256')==record['evidence_sha256']:
+                record.update({k:saved[k] for k in ('status','result','error','model','declined_by','taxonomy_version','action_model_version','import_adjustments') if k in saved})
+            release_abandoned_claim(record)
+            db.execute('INSERT OR REPLACE INTO taxonomy_sources VALUES (?,?)',(sid,json.dumps(record)))
+
+
+def release_abandoned_claim(record):
+    """Return a source left mid-analysis to the queue.
+
+    A run holds the database lock for its whole life (see exclusive_run), so when a run starts no other
+    importer can be analyzing anything: an `analyzing` row was claimed by a process that died. Without
+    this it would wait out taxonomy_sources.ANALYSIS_LEASE_SECONDS and fail as "already being analyzed".
+    """
+    if record['status']=='analyzing':
+        record['status']='saved'
 
 
 def analysis_calls(selected,states,fallback_model):
@@ -156,17 +180,83 @@ def analysis_calls(selected,states,fallback_model):
         yield sid,{'fallback_model':fallback_model}
 
 
-def analyze_selected(selected,states,workers,fallback_model):
+class CircuitBreaker:
+    """Opens after `threshold` consecutive transport failures, a sign the provider is down (0 never opens)."""
+
+    def __init__(self,threshold):
+        self.threshold=threshold
+        self.consecutive_failures=0
+
+    def record(self,transport_failure):
+        self.consecutive_failures=self.consecutive_failures+1 if transport_failure else 0
+
+    @property
+    def open(self):
+        return 0<self.threshold<=self.consecutive_failures
+
+
+def analyze_selected(selected,states,workers,fallback_model,max_consecutive_failures=5):
+    """Analyze the selection with at most `workers` calls in flight, stopping new work if the provider looks down.
+
+    Returns a Counter of outcomes, with `not_started` for work left when the circuit breaker opened.
+    """
+    calls=list(analysis_calls(selected,states,fallback_model))
+    tally=Counter(skipped=len(selected)-len(calls))
+    queue=iter(calls); breaker=CircuitBreaker(max_consecutive_failures); in_flight={}
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        calls={pool.submit(taxonomy_sources.generate,sid,**options):sid for sid,options in analysis_calls(selected,states,fallback_model)}
-        for future in as_completed(calls):
-            sid=calls[future]
-            try:
-                result=future.result()
-                units=len((result.get('result') or {}).get('units',[]))
-                print(sid,result['status'],units,result.get('model',''),result.get('error','')[:120],flush=True)
-            except Exception as exc:
-                print(sid,type(exc).__name__,str(exc),flush=True)
+        def submit(count):
+            for sid,options in islice(queue,count):
+                in_flight[pool.submit(taxonomy_sources.generate,sid,**options)]=(sid,time.time())
+        submit(workers)
+        while in_flight:
+            done,_=wait(in_flight,return_when=FIRST_COMPLETED)
+            for future in done:
+                sid,submitted_at=in_flight.pop(future)
+                outcome,transport_failure=report_outcome(sid,future,submitted_at)
+                tally[outcome]+=1
+                breaker.record(transport_failure)
+            if not breaker.open:
+                submit(workers-len(in_flight))
+    tally['not_started']=sum(1 for _ in queue)
+    print('ANALYSIS',' '.join(f'{key}={tally[key]}' for key in OUTCOMES),flush=True)
+    return tally
+
+
+OUTCOMES=('analyzed','declined','error','skipped','not_started')
+
+
+def report_outcome(sid,future,submitted_at):
+    """Print one analysis result. Returns its outcome and whether it was a provider transport failure."""
+    try:
+        source=future.result()
+    except Exception as exc:
+        print(sid,'error',type(exc).__name__,str(exc),flush=True)
+        return 'error',False
+    outcome=classify(source,submitted_at)
+    transport_failure=outcome=='error' and research.client.is_transient_failure(source.get('error',''))
+    units=len((source.get('result') or {}).get('units',[]))
+    print(sid,outcome,units,source.get('model',''),source.get('error','')[:120],flush=True)
+    return outcome,transport_failure
+
+
+def classify(source,submitted_at):
+    """generate() returns a source analyzed before this call unchanged; report that as skipped, not analyzed."""
+    if source['status']=='analyzed' and source.get('started',0)<submitted_at:
+        return 'skipped'
+    return source['status']
+
+
+@contextmanager
+def exclusive_run(db_path):
+    """Hold an exclusive lock beside the database for the whole run, so one importer owns it and the cassette."""
+    database=Path(db_path).resolve(); lock_path=database.with_name(database.name+'.lock')
+    lock_path.parent.mkdir(parents=True,exist_ok=True)
+    with lock_path.open('w') as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f'Another import is already using {db_path} (lock: {lock_path}). Wait for it to finish.') from None
+        yield
 
 
 def recording(path):
@@ -183,7 +273,11 @@ if __name__=='__main__':
     parser.add_argument('--all',action='store_true',help='Analyze every incident record not yet analyzed.')
     parser.add_argument('--fallback-model',help='OpenRouter model to use when the configured model declines a record.')
     parser.add_argument('--workers',type=int,default=3)
+    parser.add_argument('--max-consecutive-failures',type=int,default=5,help='Stop submitting work after N provider transport failures in a row (0 never stops).')
     parser.add_argument('--cassette',default='.context/external-catalogs-cassette.jsonl',help='Where model calls are recorded.')
     args=parser.parse_args()
-    with recording(args.cassette):
-        run(args.db,args.analyze_limit,args.workers,args.all,args.fallback_model)
+    with exclusive_run(args.db),recording(args.cassette):
+        tally=run(args.db,args.analyze_limit,args.workers,args.all,args.fallback_model,args.max_consecutive_failures)
+    if tally and tally['not_started']:
+        sys.exit(f"Stopped after {args.max_consecutive_failures} provider failures in a row; {tally['not_started']} records were not started. "
+                 'Progress is saved. Resume by re-running the same command.')

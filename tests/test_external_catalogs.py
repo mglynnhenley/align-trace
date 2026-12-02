@@ -1,14 +1,20 @@
 import copy
 import hashlib
+import io
+import json
 import runpy
 import tempfile
+import time
 import unittest
+from contextlib import closing,redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 import action_records
 import external_catalogs
+import research.client
 import store
+import taxonomy_sources
 from app import app
 from helpers import message_response as response
 from test_taxonomy_sources import EVIDENCE,RESULT
@@ -94,6 +100,78 @@ class ExternalCatalogTests(unittest.TestCase):
         selected=module['select_all'](records)
         self.assertTrue(set(module['select'](records,10**6))<=set(selected))
         self.assertFalse(any(module['is_catalog_announcement'](r) for r in records if r['id'] in selected))
+
+    def bulk_run(self,outcomes,count=20,workers=1,threshold=3):
+        """Run analyze_selected over `count` saved sources; generate() returns the next of `outcomes` each call."""
+        module=runpy.run_path('taxonomy/alignment_incidents/external/import_catalogs.py')
+        replies=iter(outcomes)
+        def generate(sid,**options):
+            return dict(id=sid,started=time.time(),**next(replies))
+        ids=[f's{i}' for i in range(count)]
+        with patch.object(taxonomy_sources,'generate',side_effect=generate) as called,redirect_stdout(io.StringIO()) as log:
+            tally=module['analyze_selected'](ids,dict.fromkeys(ids,'saved'),workers,None,threshold)
+        return tally,called.call_count,log.getvalue()
+
+    def test_bulk_run_stops_submitting_work_after_consecutive_transport_failures(self):
+        outage=dict(status='error',error=research.client.UNREACHABLE_MESSAGE)
+        tally,calls,log=self.bulk_run([outage]*20)
+        self.assertEqual(calls,3);self.assertEqual(tally['error'],3);self.assertEqual(tally['not_started'],17)
+        self.assertIn('ANALYSIS analyzed=0 declined=0 error=3 skipped=0 not_started=17',log)
+        tally,calls,_=self.bulk_run([outage]*20,workers=3)
+        self.assertLessEqual(calls,5);self.assertEqual(tally['not_started'],20-calls)
+
+    def test_other_outcomes_reset_the_circuit_breaker(self):
+        outage=dict(status='error',error=research.client.UNREACHABLE_MESSAGE)
+        busy=dict(status='error',error='OpenRouter returned HTTP 503. '+research.client.TRANSIENT_HTTP_ADVICE)
+        invalid=dict(status='error',error='Invalid action family')
+        analyzed=dict(status='analyzed',result={'units':[{}]})
+        tally,calls,_=self.bulk_run([outage,busy,analyzed,outage,busy,invalid]*2,count=12)
+        self.assertEqual(calls,12);self.assertEqual(tally['not_started'],0)
+        self.assertEqual((tally['analyzed'],tally['error']),(2,10))
+        tally,calls,_=self.bulk_run([outage]*20,threshold=0)
+        self.assertEqual(calls,20);self.assertEqual(tally['not_started'],0)
+
+    def test_bulk_log_reports_sources_analyzed_before_the_call_as_skipped(self):
+        module=runpy.run_path('taxonomy/alignment_incidents/external/import_catalogs.py')
+        now=time.time()
+        self.assertEqual(module['classify'](dict(status='analyzed',started=now-60),now),'skipped')
+        self.assertEqual(module['classify'](dict(status='analyzed'),now),'skipped')
+        self.assertEqual(module['classify'](dict(status='analyzed',started=now+1),now),'analyzed')
+        self.assertEqual(module['classify'](dict(status='declined',started=now+1),now),'declined')
+        states={'a':'analyzed','d':'declined','s':'saved'}
+        claimed=taxonomy_sources.ResearchError('This source is already being analyzed.')
+        with patch.object(taxonomy_sources,'generate',side_effect=claimed),redirect_stdout(io.StringIO()) as log:
+            tally=module['analyze_selected'](list(states),states,2,None)
+        self.assertEqual((tally['skipped'],tally['error']),(2,1))
+        self.assertIn('s error ResearchError This source is already being analyzed.',log.getvalue())
+
+    def test_second_run_against_the_same_database_refuses_to_start(self):
+        module=runpy.run_path('taxonomy/alignment_incidents/external/import_catalogs.py')
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Path(tmp)/'runs'/'progress.sqlite3'
+            with module['exclusive_run'](db):
+                self.assertTrue((Path(tmp)/'runs'/'progress.sqlite3.lock').exists())
+                with self.assertRaises(SystemExit) as refused,module['exclusive_run'](db):
+                    self.fail('A second run must not start')
+                self.assertIn('Another import is already using',str(refused.exception))
+            with module['exclusive_run'](db):
+                pass
+
+    def test_new_run_returns_sources_left_mid_analysis_to_the_queue(self):
+        module=runpy.run_path('taxonomy/alignment_incidents/external/import_catalogs.py')
+        def record(sid,**extra):
+            return {**dict(id=sid,evidence=EVIDENCE,evidence_sha256='hash',status='saved',result=None,error=''),**extra}
+        with tempfile.TemporaryDirectory() as tmp,patch.object(store,'DB',Path(tmp)/'progress.sqlite3'):
+            with closing(store.connect()) as db,db:
+                db.execute(taxonomy_sources.TABLE)
+                for saved in (record('claimed',status='analyzing',started=time.time()),record('failed',status='error',error='Invalid action family')):
+                    db.execute('INSERT INTO taxonomy_sources VALUES (?,?)',(saved['id'],json.dumps(saved)))
+            records=[record('claimed'),record('failed'),record('imported')]
+            module['sync_records'](records,{'imported':record('imported',status='analyzing')})
+            with closing(store.connect()) as db:
+                rows={row['id']:json.loads(row['data']) for row in db.execute('SELECT id,data FROM taxonomy_sources')}
+        self.assertEqual({sid:row['status'] for sid,row in rows.items()},{'claimed':'saved','failed':'error','imported':'saved'})
+        self.assertEqual(rows['failed']['error'],'Invalid action family')
 
     def test_arxiv_urls_and_tracking_variants_share_a_key(self):
         self.assertEqual(external_catalogs.canonical_url('https://arxiv.org/pdf/2501.01234v2.pdf'),external_catalogs.canonical_url('http://www.arxiv.org/abs/2501.01234?utm_source=x#section'))

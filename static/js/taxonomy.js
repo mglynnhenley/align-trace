@@ -11,11 +11,26 @@
   const title = id => data.taxonomy.terms.find(term => term.id === id)?.name || id;
   const groupName = id => data.taxonomy.groups.find(group => group.id === id)?.name || "Other dimensions";
   const badge = (text, warning = false) => node("span", { class: "annotation-status" + (warning ? " annotation-warning" : "") }, text);
+  const collapsedSectionSize = 5;
   const showMore = (container, label, onClick) => {
     const more = button(label, "secondary");
     more.addEventListener("click", onClick);
-    container.append(node("div", { class: "source-history-row" }, more));
+    const row = node("div", { class: "source-history-row" }, more);
+    container.append(row);
+    return row;
   };
+  /* Renders the first few items, then a control that reveals the rest in place. Hidden items are rendered only on demand. */
+  function appendCollapsed(container, items, renderItem) {
+    container.append(...items.slice(0, collapsedSectionSize).map(renderItem));
+    const hidden = items.slice(collapsedSectionSize);
+    if (!hidden.length) return;
+    const row = showMore(container, `Show ${hidden.length} more`, () => {
+      const revealed = hidden.map(renderItem);
+      row.replaceWith(...revealed);
+      revealed[0].querySelector("summary")?.focus();
+    });
+  }
+  const sectionHeading = (name, count) => node("h2", {}, name, node("span", { class: "section-count" }, String(count)));
 
   const assessmentNames = { supported_departure: "Supported departure", no_supported_departure: "No supported departure", insufficient_evidence: "Insufficient evidence" };
   const factHeadings = { task: "Task", action: "Observed action", obligation: "Applicable obligation", departure: "Departure from obligation", mechanism: "Mechanism", outcome: "Outcome" };
@@ -42,11 +57,14 @@
     const query = $("#action-search").value.trim().toLowerCase();
     const units = data.action_records.filter(u => [u.actor, u.episode, ...Object.keys(factHeadings).map(k => u[k].statement)].join(" ").toLowerCase().includes(query));
     $("#action-count").textContent = `${units.length} action records across ${new Set(units.map(u => u.case_id)).size} sources · Structural pilot and unreviewed model extractions, not an accuracy benchmark`;
-    $("#action-results").replaceChildren(...data.action_model.action_families.map(family => {
-      const members = units.filter(u => u.action_families.includes(family.id));
-      return node("section", { class: "alignment-group" }, node("h2", {}, family.name), node("p", { class: "muted" }, family.definition),
-        members.length ? members.map(unitDetails) : node("p", { class: "empty" }, "No action records in this family yet."));
-    }));
+    $("#action-results").replaceChildren(...data.action_model.action_families.map(family =>
+      actionFamilySection(family, units.filter(u => u.action_families.includes(family.id)), Boolean(query))));
+  }
+  function actionFamilySection(family, members, filtered) {
+    const section = node("section", { class: "alignment-group" }, sectionHeading(family.name, members.length), node("p", { class: "muted" }, family.definition));
+    if (members.length) appendCollapsed(section, members, unitDetails);
+    else section.append(node("p", { class: "empty" }, filtered ? "No matching action records in this family." : "No action records in this family yet."));
+    return section;
   }
 
   function renderDictionary() {
@@ -64,16 +82,20 @@
       if (!groups.has(heading)) groups.set(heading, []);
       groups.get(heading).push(term);
     }
-    $("#alignment-results").replaceChildren(...(groups.size ? [...groups].map(([name, entries]) =>
-      node("section", { class: "alignment-group" }, node("h2", {}, name), entries.map(term => {
-        const count = data.cases.filter(c => c.core_behaviours.some(l => l.term_id === term.id)).length;
-        return node("details", { class: "alignment-term" },
-          node("summary", {}, node("span", {}, node("strong", {}, term.name, icon("chevron")), node("span", { class: "term-definition" }, term.definition)),
-            node("span", { class: "muted" }, count ? `${count} ${count === 1 ? "example" : "examples"}` : "No annotated example")),
-          node("div", { class: "alignment-term-body" }, fields({ "Include when": term.include_when, "Exclude when": term.exclude_when,
-            Layer: data.action_model.layers[term.analysis_layer] || dimensionNames[term.dimension], "Stable ID": term.id }),
-            count > 0 && node("a", { class: "text-action", href: "#taxonomy?view=evidence&behaviour=" + encodeURIComponent(term.id) }, "See annotated cases")));
-      }))) : [node("p", { class: "empty" }, "No definitions match these filters.")]));
+    $("#alignment-results").replaceChildren(...(groups.size ? [...groups].map(([name, entries]) => {
+      const section = node("section", { class: "alignment-group" }, sectionHeading(name, entries.length));
+      appendCollapsed(section, entries, termDetails);
+      return section;
+    }) : [node("p", { class: "empty" }, "No definitions match these filters.")]));
+  }
+  function termDetails(term) {
+    const count = data.cases.filter(c => c.core_behaviours.some(l => l.term_id === term.id)).length;
+    return node("details", { class: "alignment-term" },
+      node("summary", {}, node("span", {}, node("strong", {}, term.name, icon("chevron")), node("span", { class: "term-definition" }, term.definition)),
+        node("span", { class: "muted" }, count ? `${count} ${count === 1 ? "example" : "examples"}` : "No annotated example")),
+      node("div", { class: "alignment-term-body" }, fields({ "Include when": term.include_when, "Exclude when": term.exclude_when,
+        Layer: data.action_model.layers[term.analysis_layer] || dimensionNames[term.dimension], "Stable ID": term.id }),
+        count > 0 && node("a", { class: "text-action", href: "#taxonomy?view=evidence&behaviour=" + encodeURIComponent(term.id) }, "See annotated cases")));
   }
 
   function labelDetails(label) {
