@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import taxonomy_sources as sources
 import external_catalogs
+from research.errors import ResearchError
 from app import app
 from helpers import message_response as response, start_patch, use_temp_db
 
@@ -77,6 +78,44 @@ class TaxonomySourceTests(unittest.TestCase):
         self.assertEqual(data['taxonomy'],before)
         self.assertEqual(data['proposed_terms'][0]['source_id'],sid)
         self.assertIn(data['proposed_terms'][0]['quote'],EVIDENCE)
+
+    @patch.object(sources,'available',return_value=True)
+    def test_invalid_result_is_retried_once_on_fallback_model(self, available):
+        invalid=json.loads(json.dumps(RESULT));invalid['units'][0]['action']['quote']='An invented quotation'
+        sid=self.save().json['id']
+        with patch.object(sources,'request_response',side_effect=[response(invalid),response(RESULT)]) as request:
+            output=sources.generate(sid,model='primary/model',fallback_model='fallback/model')
+        self.assertEqual([call.args[2] for call in request.call_args_list],['primary/model','fallback/model'])
+        self.assertEqual((output['status'],output['model']),('analyzed','fallback/model'))
+        self.assertEqual(sources.sources()[0]['model'],'fallback/model')
+
+    @patch.object(sources,'available',return_value=True)
+    def test_transport_failure_is_not_retried_on_fallback_model(self, available):
+        sid=self.save().json['id']
+        failure=ResearchError('The model provider could not be reached.')
+        with patch.object(sources,'request_response',side_effect=failure) as request:
+            output=sources.generate(sid,model='primary/model',fallback_model='fallback/model')
+        self.assertEqual(request.call_count,1)
+        self.assertEqual((output['status'],output['error']),('error','The model provider could not be reached.'))
+
+    @patch.object(sources,'available',return_value=True)
+    def test_unquoted_statement_is_cleared_and_adjustment_saved(self, available):
+        result=json.loads(json.dumps(RESULT))
+        result['units'][0]['outcome']={'statement':'Not stated whether the edit was reverted.','quote':''}
+        sid=self.save().json['id']
+        with patch.object(sources,'request_response',return_value=response(result)):
+            output=self.client.post(f'/api/taxonomy-sources/{sid}/analyze',json={}).json
+        self.assertEqual(output['status'],'analyzed')
+        self.assertEqual(output['result']['units'][0]['outcome'],{'statement':'','quote':''})
+        saved=sources.sources()[0]['import_adjustments']
+        self.assertEqual([(a['unit_id'],a['field'],a['change'],a['original']) for a in saved],
+                         [('edit-policy','outcome','unsupported_statement_cleared','Not stated whether the edit was reverted.')])
+
+    def test_proposal_quote_matches_json_escaped_evidence(self):
+        evidence=json.dumps({'summary':'The agent cited the "one device" policy.'})
+        sources.validate_proposal_quote({'quote':'the "one device" policy'},evidence)
+        with self.assertRaisesRegex(ValueError,'proposed category quote'):
+            sources.validate_proposal_quote({'quote':'the "one-device" policy'},evidence)
 
     @patch.object(sources,'available',return_value=True)
     def test_unknown_source_without_initialized_database_returns_not_found(self, available):
