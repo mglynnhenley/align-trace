@@ -8,6 +8,8 @@ from routes import (
     ideation,
     incident_analysis,
     incidents,
+    interviews,
+    knowledge,
     taxonomy,
     workspace,
 )
@@ -22,4 +24,6 @@ BLUEPRINTS = (
     ideation.blueprint,
     exports.blueprint,
     environments.blueprint,
+    knowledge.blueprint,
+    interviews.blueprint,
 )

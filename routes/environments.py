@@ -63,8 +63,10 @@ def update_environment(environment_id):
 @blueprint.post("/api/environments/<environment_id>/research")
 def research_environment(environment_id):
     require_provider()
-    focus = text_field(payload(), "focus", 1500)
-    return jsonify(handled(environments.start_environment_research, environment_id, focus)), 202
+    data = payload()
+    focus = text_field(data, "focus", 1500)
+    question_ids = data.get("question_ids") or []
+    return jsonify(handled(environments.start_environment_research, environment_id, focus, question_ids)), 202
 
 
 @blueprint.get("/api/research-runs/<run_id>")
@@ -81,6 +83,11 @@ def cancel_research_run(run_id):
 def retry_research_run(run_id):
     require_provider()
     return jsonify(handled(environments.retry_run, run_id)), 202
+
+
+@blueprint.patch("/api/research-runs/<run_id>")
+def update_research_run(run_id):
+    return jsonify(handled(environments.set_use_in_mining, run_id, payload().get("use_in_mining")))
 
 
 @blueprint.patch("/api/research-runs/<run_id>/findings/<finding_id>")

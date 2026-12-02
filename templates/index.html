@@ -17,7 +17,12 @@
   <script src="{{ url_for('static', filename='js/workbench/events.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/taxonomy.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/runs.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/knowledge.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/questions.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/guides.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/interviews.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/environments.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/candidate-checks.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/mining.js') }}" defer></script>
 </head>
 <body>
@@ -92,7 +97,7 @@
         <section class="panel source-history"><div class="panel-head"><div><h2>Sources</h2><p>Saved material and the updates it contributes.</p></div></div><div id="taxonomy-source-history"><p class="empty">Loading sources…</p></div></section>
       </section>
       <section data-view="environments" class="view" hidden>
-        <div class="page-head"><div><h1>Environments</h1><p>Settings where agents could do real work. Start with a name; add notes, sources and questions, then research how the work is done. Environments are independent of misalignment types.</p></div><a class="button secondary" href="#mining">Go to task mining</a></div>
+        <div class="page-head"><div><h1>Environments</h1><p>Settings where agents could do real work. Each environment keeps one growing notebook: a write-up of how the place works, the facts behind it from web research and expert interviews, and the questions not yet answered.</p></div><a class="button secondary" href="#mining">Go to task mining</a></div>
         <div class="environment-layout">
           <div class="environment-sidebar">
             <section class="panel">

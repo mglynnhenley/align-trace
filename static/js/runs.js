@@ -82,5 +82,5 @@ function watchRun(runId, onUpdate) {
 }
 
 function sourceCitation(reference) {
-  return node("cite", {}, reference.url ? externalLink(reference.url, reference.title || reference.url) : reference.title);
+  return node("cite", {}, reference.url ? externalLink(reference.url, reference.title || reference.url) : reference.title || reference.attribution);
 }

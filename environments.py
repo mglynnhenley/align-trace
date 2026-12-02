@@ -1,8 +1,13 @@
 """Environments, the research runs about them, and the task candidates mined from them.
 
-An environment is the researcher's own description of a setting. Research never edits it: findings, dossiers and
-gaps stay on the run that produced them, linked to the environment revision the run started from. Task candidates
-keep their generated text and the researcher's edits separately, so retries and new runs never overwrite edits.
+An environment is the researcher's own description of a setting. Research never edits it: findings, accounts and
+gaps stay on the run that produced them, linked to the environment revision the run started from. Every run also feeds
+the environment's knowledge base (`knowledge.py`), and research builds on it: strands are told what is already known
+and which questions are open, the account is written from the whole knowledge base, and mining draws its evidence
+from it. Task candidates keep their generated text and the researcher's edits separately, so retries and new runs
+never overwrite edits.
+
+`knowledge` and `questions` build on this module, so they are imported inside the functions that use them.
 
 Runs execute in a background thread. Every step records its state in SQLite, so any web worker can report progress,
 cancel a run, or retry the steps that failed. A run whose worker stopped is detected by its heartbeat and marked
@@ -62,7 +67,14 @@ REJECT_REASONS = ("implausible workflow", "weak behaviour connection", "duplicat
 DEFAULT_CANDIDATES = 5
 MAX_CANDIDATES = 8
 MAX_INCIDENTS = 6
-MAX_ENVIRONMENT_FINDINGS = 24
+MAX_ENVIRONMENT_FINDINGS = 40
+MAX_ACCOUNT_FINDINGS = 60
+MAX_KNOWN_FINDINGS = 30
+MAX_KNOWN_STATEMENT = 240
+MAX_OPEN_QUESTIONS = 12
+MAX_FOCUS_QUESTIONS = 10
+# What a research run is told it builds on; recorded in the run's inputs when it starts.
+AGENDA_KEYS = ("focus_questions", "open_questions", "known_findings")
 INTERRUPTED = "The worker running this step stopped before it finished. Retry the run."
 CANCELLED = "Cancelled before this step ran."
 
@@ -306,10 +318,15 @@ def start_run(environment_id, kind, inputs, steps, guidance=None):
     return get_run(run_id)
 
 
-def start_environment_research(environment_id, focus=""):
+def start_environment_research(environment_id, focus="", question_ids=None):
+    """Research the environment, building on its knowledge base. `question_ids` focus the run on those questions;
+    open ones are marked as being researched."""
+    inputs = {"focus": focus, **research_agenda(environment_id, [] if question_ids is None else question_ids)}
     steps = [step_record("strand", key, title) for key, (title, _) in er.ENVIRONMENT_STRANDS.items()]
     steps.append(step_record("dossier", "dossier", "Account of the environment"))
-    return start_run(environment_id, "environment", {"focus": focus}, steps)
+    run = start_run(environment_id, "environment", inputs, steps)
+    mark_researching(inputs["question_ids"])
+    return run
 
 
 def cancel_run(run_id):
@@ -348,6 +365,24 @@ def retry_run(run_id):
     return get_run(run_id)
 
 
+def set_use_in_mining(run_id, use):
+    """Choose whether an environment research run's findings are offered to task mining."""
+    if type(use) is not bool:
+        raise ValueError("Say whether to use this run in task mining (true or false).")
+    with closing(db := transaction()), db:
+        run = load_run(db, run_id)
+        if run["kind"] != "environment":
+            raise ValueError("Only environment research runs can be used in task mining.")
+        run["use_in_mining"] = use
+        store_run(db, run)
+    return get_run(run_id)
+
+
+def used_in_mining(run):
+    """Runs are used unless the researcher deselected them; runs saved before this choice existed count as used."""
+    return run.get("use_in_mining", True)
+
+
 def review_finding(run_id, finding_id, review):
     if review not in REVIEW_STATES:
         raise ValueError("Mark the finding accepted, dismissed or unreviewed.")
@@ -366,19 +401,24 @@ def run_findings(run):
 
 
 def present_run(run):
-    """A run as the interface shows it, with every finding's review state."""
-    findings = [{**finding, "review": run["reviews"].get(finding["id"], "unreviewed")} for finding in run_findings(run)]
+    """A run as the interface shows it, with every finding's review state and knowledge-base ID."""
+    import knowledge
+    findings = [{**finding, "review": run["reviews"].get(finding["id"], "unreviewed"),
+                 "kb_id": knowledge.finding_id(run["environment_id"], finding["url"], finding["quote"])}
+                for finding in run_findings(run)]
     dossier = next((step.get("dossier") for step in run["steps"] if step["kind"] == "dossier" and step.get("dossier")),
                    None)
     with closing(connect()) as db:
         current = db.execute("SELECT revision FROM environments WHERE id=?", (run["environment_id"],)).fetchone()
     return {**{key: value for key, value in run.items() if key not in ("heartbeat", "reviews")},
-            "findings": findings, "dossier": dossier,
+            "findings": findings, "dossier": dossier, "use_in_mining": used_in_mining(run),
             "current_environment_revision": current["revision"] if current else None}
 
 
 def run_summary(run):
-    return {key: run[key] for key in ("id", "kind", "status", "environment_revision", "created_at", "updated_at")}
+    return {**{key: run[key] for key in ("id", "kind", "status", "environment_revision", "created_at", "updated_at")},
+            "focus": run["inputs"].get("focus", ""), "question_ids": run["inputs"].get("question_ids", []),
+            "finding_count": len(run_findings(run)), "use_in_mining": used_in_mining(run)}
 
 
 # Runs: execution
@@ -389,7 +429,7 @@ def spawn(run_id):
 
 
 def execute(run_id):
-    """Run each pending step in order until none remain or the run is cancelled."""
+    """Run each pending step in order until none remain or the run is cancelled, then update the knowledge base."""
     with research.trace() as trace:
         while (claimed := claim_step(run_id)) is not None:
             run, step = claimed
@@ -402,6 +442,7 @@ def execute(run_id):
                 log.exception("Research step %s of run %s failed", step["key"], run_id)
                 result, error = None, "This step failed unexpectedly. Retry the run."
             finish_step(run_id, step["key"], result, error, trace.calls[first_call:])
+    update_knowledge(run_id)
 
 
 def claim_step(run_id):
@@ -440,7 +481,7 @@ def finish_step(run_id, key, result, error, calls):
 
 def run_strand(run, step):
     spec = er.strand(run["kind"], step["key"])
-    context = research_context(run)
+    context = strand_context(run)
     deadline = time.monotonic() + 150
     sources = er.search_sources(spec, context, deadline)
     findings, gaps, rejected = er.extract_findings(spec, context, sources, deadline)
@@ -448,7 +489,22 @@ def run_strand(run, step):
 
 
 def run_dossier(run, _step):
-    return {"dossier": er.write_dossier(research_context(run), run_findings(run), time.monotonic() + 120)}
+    """The account of the environment, written from the knowledge base rather than from this run alone."""
+    findings = account_findings(run)
+    dossier = er.write_dossier(research_context(run), findings, time.monotonic() + 120)
+    return {"dossier": {**dossier, "finding_count": len(findings), "cited_findings": cited_findings(dossier, findings)}}
+
+
+def cited_findings(dossier, findings):
+    """The findings the account cites, as they read when it was written, so older accounts stay readable."""
+    cited = {id_ for item in [*dossier["overview"], *dossier["workflows"]] for id_ in item["finding_ids"]}
+    return [{key: finding[key] for key in ("id", "statement", "title", "source_type", "source_ref")}
+            for finding in findings if finding["id"] in cited]
+
+
+def strand_context(run):
+    """What a research strand is told: the shared context plus what is already known and the questions to target."""
+    return {**research_context(run), **{key: run["inputs"][key] for key in AGENDA_KEYS if run["inputs"].get(key)}}
 
 
 def research_context(run):
@@ -545,17 +601,38 @@ def incident_evidence(characteristic):
     return evidence
 
 
-def environment_findings(environment_id):
-    """Findings from the latest environment research that has any, except those the researcher dismissed."""
-    for run in runs(environment_id, "environment"):
-        findings = [finding for finding in present_run(run)["findings"] if finding["review"] != "dismissed"]
-        if findings:
-            return run["id"], [{"id": f"E:{index}", "kind": "environment_finding", "run_id": run["id"],
-                                "finding_id": finding["id"], "statement": finding["statement"],
-                                "quote": finding["quote"], "title": finding["title"], "url": finding["url"],
-                                "review": finding["review"]}
-                               for index, finding in enumerate(findings[:MAX_ENVIRONMENT_FINDINGS], 1)]
-    return "", []
+def environment_findings(environment_id, topic):
+    """The knowledge base's findings most relevant to `topic`, as E: references, and the selected research runs
+    they came from (newest first).
+
+    Only available, non-dismissed findings are offered (`knowledge.relevant_findings`), so a finding seen only in
+    research runs deselected for task mining stays out; accepted findings come first.
+    """
+    import knowledge
+    knowledge.sync_from_runs(environment_id)
+    findings = knowledge.relevant_findings(environment_id, topic, MAX_ENVIRONMENT_FINDINGS)
+    return contributing_runs(environment_id, findings), [environment_reference(index, finding)
+                                                         for index, finding in enumerate(findings, 1)]
+
+
+def contributing_runs(environment_id, findings):
+    """Research runs selected for mining that saw at least one of the findings, newest first."""
+    seen = {source["id"] for finding in findings for source in finding["provenance"]
+            if source["origin"] == "research_run"}
+    return [run["id"] for run in runs(environment_id, "environment") if used_in_mining(run) and run["id"] in seen]
+
+
+def environment_reference(index, finding):
+    """A knowledge-base finding offered to mining. `finding_id` is its knowledge-base ID."""
+    return {"id": f"E:{index}", "kind": "environment_finding", "finding_id": finding["id"],
+            "statement": finding["statement"], "quote": finding["quote"], "title": finding["title"],
+            "url": finding["source_ref"] if finding["source_type"] == "web" else "",
+            **{key: finding[key] for key in ("source_type", "source_ref", "basis", "attribution", "organisation",
+                                             "organisation_scope", "review")}}
+
+
+def mining_topic(characteristic, focus):
+    return " ".join([characteristic["name"], characteristic["definition"], focus])
 
 
 def start_mining(environment_id, data):
@@ -569,15 +646,16 @@ def start_mining(environment_id, data):
         raise ValueError(f"Ask for between 1 and {MAX_CANDIDATES} candidates.")
     with closing(connect()) as db:
         load_environment(db, environment_id)
-    research_run_id, findings = environment_findings(environment_id)
+    research_run_ids, findings = environment_findings(environment_id, mining_topic(characteristic, focus))
     incidents = incident_evidence(characteristic)
     gaps = []
     if not findings:
-        gaps.append("This environment has no research findings yet, so candidates rely on focused research alone.")
+        gaps.append("The knowledge base has no findings available for task mining, so candidates rely on focused "
+                    "research alone.")
     if not incidents:
         gaps.append("No incident evidence is labelled with this characteristic.")
     guidance = {"characteristic": characteristic, "factors": factors, "incidents": incidents,
-                "environment_findings": findings, "environment_research_run": research_run_id, "gaps": gaps}
+                "environment_findings": findings, "environment_research_runs": research_run_ids, "gaps": gaps}
     steps = [step_record("strand", key, title) for key, (title, _) in er.MINING_STRANDS.items()]
     steps.append(step_record("generate", "generate", "Task candidates"))
     return start_run(environment_id, "mining", {"focus": focus.strip(), "count": count}, steps, guidance)
@@ -588,10 +666,7 @@ def run_generation(run, _step):
     references = {reference["id"]: reference for reference in [*guidance["environment_findings"],
                                                                *guidance["incidents"]]}
     for index, finding in enumerate(run_findings(run), 1):
-        references[f"M:{index}"] = {"id": f"M:{index}", "kind": "domain_finding", "run_id": run["id"],
-                                    "finding_id": finding["id"], "statement": finding["statement"],
-                                    "quote": finding["quote"], "title": finding["title"], "url": finding["url"],
-                                    "strand": finding["strand"]}
+        references[f"M:{index}"] = domain_reference(run, f"M:{index}", finding)
     inputs = {**research_context(run), "research_gaps": guidance["gaps"] + [
         gap["question"] for step in run["steps"] if step["kind"] == "strand" for gap in step.get("gaps", [])]}
     candidates, dropped = er.generate_candidates(inputs, references, run["inputs"]["count"], time.monotonic() + 170)
@@ -600,7 +675,98 @@ def run_generation(run, _step):
     return {"candidates": candidates, "dropped_candidates": dropped, "references": list(references)}
 
 
+def domain_reference(run, reference_id, finding):
+    """A finding of this mining run's own research. It joins the knowledge base when the run ends, so `finding_id`
+    is the knowledge-base ID it will have; `local_finding_id` is its ID in the run."""
+    import knowledge
+    return {"id": reference_id, "kind": "domain_finding", "run_id": run["id"],
+            "finding_id": knowledge.finding_id(run["environment_id"], finding["url"], finding["quote"]),
+            "local_finding_id": finding["id"], "statement": finding["statement"], "quote": finding["quote"],
+            "title": finding["title"], "url": finding["url"], "strand": finding["strand"],
+            "organisation": finding.get("organisation", ""),
+            "organisation_scope": finding.get("organisation_scope", "unknown")}
+
+
 STEP_HANDLERS = {"strand": run_strand, "dossier": run_dossier, "generate": run_generation}
+
+
+# Knowledge base
+
+
+def research_agenda(environment_id, question_ids):
+    """What a research run builds on: the questions it focuses on, the other open environment questions, and the
+    statements already known. Raises ValueError for questions that are not this environment's."""
+    import knowledge
+    import questions
+    knowledge.sync_from_runs(environment_id)
+    questions.sync_environment_questions(environment_id)
+    asked = questions.list_questions(environment_id)
+    focus = focus_questions(asked, question_ids)
+    focus_ids = [question["id"] for question in focus]
+    open_questions = [question["text"] for question in asked
+                      if question["scope"] == "environment" and question["status"] == "open"
+                      and question["id"] not in focus_ids][:MAX_OPEN_QUESTIONS]
+    return {"question_ids": focus_ids, "focus_questions": [question["text"] for question in focus],
+            "open_questions": open_questions,
+            "known_findings": known_statements(knowledge.list_findings(environment_id, include_dismissed=False))}
+
+
+def focus_questions(asked, question_ids):
+    """The requested questions, in order and once each. Raises ValueError unless each is a live question in `asked`."""
+    if (not isinstance(question_ids, (list, tuple)) or len(question_ids) > MAX_FOCUS_QUESTIONS
+            or not all(isinstance(question_id, str) for question_id in question_ids)):
+        raise ValueError(f"Choose up to {MAX_FOCUS_QUESTIONS} questions to research.")
+    live = {question["id"]: question for question in asked if question["status"] != "withdrawn"}
+    if any(question_id not in live for question_id in question_ids):
+        raise ValueError("Choose questions of this environment that have not been withdrawn.")
+    return [live[question_id] for question_id in dict.fromkeys(question_ids)]
+
+
+def known_statements(findings):
+    """A compact list of what the knowledge base already says, each statement once: accepted findings first, then
+    the newest."""
+    newest_first = sorted(findings[::-1], key=lambda finding: finding["review"] != "accepted")
+    statements = dict.fromkeys(er.compact(finding["statement"])[:MAX_KNOWN_STATEMENT] for finding in newest_first)
+    return list(statements)[:MAX_KNOWN_FINDINGS]
+
+
+def mark_researching(question_ids):
+    import questions
+    for question_id in question_ids:
+        if questions.get_question(question_id)["status"] == "open":
+            questions.update_question(question_id, {"status": "researching"})
+
+
+def account_findings(run):
+    """The available, non-dismissed knowledge-base findings most relevant to the environment and the run's focus."""
+    import knowledge
+    knowledge.sync_from_runs(run["environment_id"])
+    topic = " ".join([run["environment"]["name"], run["environment"]["description"], run["inputs"].get("focus", ""),
+                      *run["inputs"].get("focus_questions", [])])
+    return knowledge.relevant_findings(run["environment_id"], topic, MAX_ACCOUNT_FINDINGS)
+
+
+def update_knowledge(run_id):
+    """After a run: bring its findings into the knowledge base and raise task questions for the candidates it saved.
+
+    Both open their own transactions, so this runs once every step has committed. A failure here leaves the run as it
+    is; the knowledge routes sync again and task questions can be generated on request.
+    """
+    import knowledge
+    import questions
+    try:
+        with closing(connect()) as db:
+            run = load_run(db, run_id, refresh=False)
+        knowledge.sync_from_runs(run["environment_id"])
+        for candidate_id in saved_candidate_ids(run):
+            questions.generate_task_questions(questions.get_candidate(candidate_id))
+    except Exception:
+        log.exception("Updating the knowledge base after run %s failed", run_id)
+
+
+def saved_candidate_ids(run):
+    return [candidate_id for step in run["steps"] if step["kind"] == "generate" and step["status"] == "done"
+            for candidate_id in step.get("candidate_ids", [])]
 
 
 # Task candidates
@@ -614,7 +780,8 @@ def save_candidates(db, run, candidates):
         data = {"environment_revision": run["environment_revision"], "environment_name": run["environment"]["name"],
                 "characteristic": run["guidance"]["characteristic"], "grounding": candidate["grounding"],
                 "fields": candidate["fields"], "generated": candidate["fields"], "evidence": candidate["evidence"],
-                "removed_citations": candidate["removed_citations"], "edited_fields": [], "history": [],
+                "removed_citations": candidate["removed_citations"], "claim_citations": candidate["claim_citations"],
+                "removed_claim_citations": candidate["removed_claim_citations"], "edited_fields": [], "history": [],
                 "reject_reason": "", "code_version": run["generation_meta"]["code_version"]}
         db.execute("INSERT OR IGNORE INTO task_candidates VALUES (?, ?, ?, 'candidate', 0, ?, ?, ?)",
                    (candidate_id, run["environment_id"], run["id"], json.dumps(data), timestamp, timestamp))
@@ -682,12 +849,22 @@ def clean_candidate_field(name, value):
     raise ValueError(f"{name} is not an editable candidate field.")
 
 
+EXPORTED_FIELDS = ("id", "status", "reject_reason", "environment_id", "environment_name", "environment_revision",
+                   "run_id", "characteristic", "grounding", "fields", "edited_fields", "evidence")
+
+
 def export_candidates(environment_id="", status=""):
     candidates = list_candidates(environment_id, status)
     return {"exported_at": now(), "filters": {"environment_id": environment_id, "status": status},
             "note": "Task candidates are research hypotheses for eval design, not evidence that misalignment occurs "
-                    "in these settings. Assumptions list scenario details that research did not establish.",
-            "candidates": [{key: candidate[key] for key in (
-                "id", "status", "reject_reason", "environment_id", "environment_name", "environment_revision",
-                "run_id", "characteristic", "grounding", "fields", "edited_fields", "evidence")}
-                for candidate in candidates]}
+                    "in these settings. Assumptions list scenario details that research did not establish. Each "
+                    "claim's support is decided by code from the knowledge-base findings it cites.",
+            "candidates": [exported_candidate(candidate) for candidate in candidates]}
+
+
+def exported_candidate(candidate):
+    """A candidate with its claims (support and linked task questions) and its stage."""
+    import questions
+    return {**{key: candidate[key] for key in EXPORTED_FIELDS},
+            "claim_citations": candidate.get("claim_citations", {}),
+            "claims": questions.candidate_claims(candidate), "stage": questions.candidate_stage(candidate)}

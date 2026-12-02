@@ -11,25 +11,6 @@
   const title = id => data.taxonomy.terms.find(term => term.id === id)?.name || id;
   const groupName = id => data.taxonomy.groups.find(group => group.id === id)?.name || "Other dimensions";
   const badge = (text, warning = false) => node("span", { class: "annotation-status" + (warning ? " annotation-warning" : "") }, text);
-  const collapsedSectionSize = 5;
-  const showMore = (container, label, onClick) => {
-    const more = button(label, "secondary");
-    more.addEventListener("click", onClick);
-    const row = node("div", { class: "source-history-row" }, more);
-    container.append(row);
-    return row;
-  };
-  /* Renders the first few items, then a control that reveals the rest in place. Hidden items are rendered only on demand. */
-  function appendCollapsed(container, items, renderItem) {
-    container.append(...items.slice(0, collapsedSectionSize).map(renderItem));
-    const hidden = items.slice(collapsedSectionSize);
-    if (!hidden.length) return;
-    const row = showMore(container, `Show ${hidden.length} more`, () => {
-      const revealed = hidden.map(renderItem);
-      row.replaceWith(...revealed);
-      revealed[0].querySelector("summary")?.focus();
-    });
-  }
   const sectionHeading = (name, count) => node("h2", {}, name, node("span", { class: "section-count" }, String(count)));
 
   const assessmentNames = { supported_departure: "Supported departure", no_supported_departure: "No supported departure", insufficient_evidence: "Insufficient evidence" };
@@ -163,7 +144,7 @@
             node("p", {}, "Conditions, safeguards and impacts have not been separately extracted for this collection. These fields are not inferred from behaviour labels."),
             node("p", { class: "muted" }, "Model-generated annotations are not independent human validation."))));
     }) : [node("p", { class: "empty" }, "No incidents match. Clear the filters to return to the full collection.")]));
-    if (cases.length > caseLimit) showMore($("#vals-results"), "Show 40 more sources", () => { caseLimit += 40; renderCases(); });
+    if (cases.length > caseLimit) showMoreRow($("#vals-results"), "Show 40 more sources", () => { caseLimit += 40; renderCases(); });
   }
 
   function applyRoute() {
@@ -203,7 +184,7 @@
         source.status === "analyzed" ? node("a", { class: "text-action", href: "#taxonomy?view=evidence&case=" + source.id }, "See the supporting evidence") : analyze,
         source.status === "analyzed" && !source.result.units && analyze);
     }) : [node("p", { class: "empty" }, "The starting collection is already loaded. Add a source above to extend its evidence.")]));
-    if ((data.sources || []).length > sourceLimit) showMore($("#taxonomy-source-history"), "Show 20 more sources", () => { sourceLimit += 20; renderSources(); });
+    if ((data.sources || []).length > sourceLimit) showMoreRow($("#taxonomy-source-history"), "Show 20 more sources", () => { sourceLimit += 20; renderSources(); });
     $("#catalog-imports").replaceChildren(...(data.catalogs || []).map(catalog => {
       const sources = data.sources.filter(s => s.database_id === catalog.id);
       const analyzed = sources.filter(s => s.status === "analyzed").length;
