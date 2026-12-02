@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from research.client import request_response, model_name
 from research.errors import ResearchError
 from research.schemas import TEXT, array_schema, json_schema_format, object_schema, output_json

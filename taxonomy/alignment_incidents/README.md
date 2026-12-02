@@ -6,9 +6,9 @@ This is a provisional, evidence-backed taxonomy for describing alignment inciden
 
 The first validation covers the structure of all 94 source records and a qualitative review of 49 classification decisions across 19 cases. It is **not independently human-validated**. See [validation findings](VALIDATION.md).
 
-Version 0.2 clarifies seven category boundaries and adds general classification rules after five LLM development rounds on Vals reports. A separate six-case test exposed remaining classifier errors and mistakes in the assistant-authored reference. **Reliable near-perfect classification has not been demonstrated.** See the [Vals experiment](vals_evaluation/REPORT.md), [source audit](vals_evaluation/SOURCE_AUDIT.md), and [16 reviewed cases](vals_evaluation/CASES.md). The vocabulary and stable IDs are unchanged.
+Version 0.2 clarifies seven category boundaries and adds general classification rules after five LLM development rounds on Vals reports. A separate six-case test exposed remaining classifier errors and mistakes in the assistant-authored reference. **Reliable near-perfect classification has not been demonstrated.** See the [Vals experiment](../../experiments/vals-taxonomy/REPORT.md), [source audit](../../experiments/vals-taxonomy/SOURCE_AUDIT.md), and [16 reviewed cases](../../experiments/vals-taxonomy/CASES.md). The vocabulary and stable IDs are unchanged.
 
-Version 0.3 adds evidence rules for information boundaries, institutional authority and harassment. The [continuation experiment](vals_evaluation/continuation/REPORT.md) uses full reports, a separate model review, and mechanical quote validation. All 16 cases are now development cases; it does not supply a new held-out accuracy estimate.
+Version 0.3 adds evidence rules for information boundaries, institutional authority and harassment. The [continuation experiment](../../experiments/vals-taxonomy/continuation/REPORT.md) uses full reports, a separate model review, and mechanical quote validation. All 16 cases are now development cases; it does not supply a new held-out accuracy estimate.
 
 ## Additional source catalogs
 

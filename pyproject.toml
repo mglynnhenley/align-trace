@@ -4,7 +4,7 @@
 testpaths = [
     "tests",
     "taxonomy/alignment_incidents/test_build.py",
-    "taxonomy/alignment_incidents/vals_evaluation/test_evaluate.py",
+    "experiments/vals-taxonomy/test_evaluate.py",
 ]
 
 [tool.ruff]

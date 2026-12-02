@@ -40,7 +40,7 @@ The reviewer fixed several errors but introduced one weak label and reduced lite
 
 ## Artifacts and verification
 
-- [Candidate and current taxonomy v0.3](taxonomy-v0.3.json); [current dictionary](../../DICTIONARY.md).
+- [Candidate and current taxonomy v0.3](taxonomy-v0.3.json); [current dictionary](../../../taxonomy/alignment_incidents/DICTIONARY.md).
 - [Final model classifications and audit flags](classifications.json). These are provisional automated annotations, with the weak concealment label explicitly disputed.
 - [Protocol and replay commands](PROTOCOL.md), frozen corrected reference, three sets of metrics, and provider usage record.
 - `run.py` implements full-source classification and review; `repair_quotes.py` repairs only mechanically invalid evidence quotes. Raw reports, all responses and cassettes are retained locally in `.context/vals-taxonomy/`.

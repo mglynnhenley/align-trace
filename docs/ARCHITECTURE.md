@@ -46,6 +46,7 @@ The work has four stages: **processing → analysis → review → task mining**
 | `taxonomy_sources.py` | Saving sources, running analysis (`generate()`), and merging analyzed sources into the taxonomy snapshot the UI reads (`current_snapshot()`). |
 | `action_records.py` | The action-record extraction schema and its validation, including the exact-quote checks. |
 | `taxonomy/alignment_incidents/` | Taxonomy data, documentation and the scripts that build it. See its [README](../taxonomy/alignment_incidents/README.md). |
+| `experiments/vals-taxonomy/` | The completed experiment that tested and revised the taxonomy (v0.1 → v0.2 → v0.3) on 16 Vals AI reports. History only; the app does not load it. See its [report](../experiments/vals-taxonomy/REPORT.md). |
 
 ### Legacy workbench pipeline
 

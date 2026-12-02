@@ -95,13 +95,16 @@ def save(title, evidence, url):
 
 # Analysis
 
-def generate(source_id):
+def generate(source_id, model=None, fallback_model=None):
+    """Analyze a source with the configured model (or `model`); if the provider declines, retry with `fallback_model`."""
     if not available():
         raise ResearchError('Source saved. Connect the model provider to analyze it.')
     source = claim_for_analysis(source_id)
     if source['status'] == 'analyzed':
         return source
-    analyze(source)
+    analyze(source, model)
+    if source['status'] == 'declined' and fallback_model:
+        analyze(source, fallback_model)
     with closing(store.connect()) as db, db:
         update_source(db, source_id, source)
     return source
@@ -134,19 +137,23 @@ def is_being_analyzed(source):
     return source['status'] == 'analyzing' and time.time() - source.get('started', 0) < ANALYSIS_LEASE_SECONDS
 
 
-def analyze(source):
+def analyze(source, model=None):
     """Record the model's validated analysis on the source, or why there is none."""
+    model = model or model_name()
     taxonomy = alignment_taxonomy.snapshot()['taxonomy']
     terms = behaviour_terms(taxonomy)
     group_ids = {group['id'] for group in taxonomy['groups']}
     request = analysis_request(source['evidence'], taxonomy, terms, group_ids)
     try:
-        response = request_response(request, time.monotonic()+180)
+        response = request_response(request, time.monotonic()+180, model)
         result = validated_result(response_result(response), source['evidence'], terms, group_ids)
-        source.update(status='analyzed', result=result, model=model_name(), taxonomy_version=taxonomy['version'],
+        source.update(status='analyzed', result=result, model=model, taxonomy_version=taxonomy['version'],
                       action_model_version=action_records.model()['version'], error='')
+    except ProviderDeclined as error:
+        source.update(status='declined', error=str(error),
+                      declined_by=sorted({*source.get('declined_by', []), model}))
     except Exception as error:
-        source.update(status='declined' if isinstance(error, ProviderDeclined) else 'error',
+        source.update(status='error',
                       error=str(error) if isinstance(error, (ValueError, ResearchError)) else UNUSABLE_RESULT_MESSAGE)
 
 

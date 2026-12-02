@@ -71,5 +71,29 @@ class ExternalCatalogTests(unittest.TestCase):
             r=app.test_client().post('/api/taxonomy-sources/ext-test/analyze',json={})
             self.assertEqual(r.json['status'],'declined');self.assertIsNone(r.json['result'])
 
+    def test_declined_source_is_retried_on_fallback_model(self):
+        import taxonomy_sources
+        fixture=dict(id='ext-test',title='Test',evidence=EVIDENCE,source_url='https://example.org',status='saved',result=None,error='')
+        declined={'incomplete_details':{'reason':'content_filter'},'output':[]}
+        replies=[declined,response(copy.deepcopy(RESULT))]
+        with tempfile.TemporaryDirectory() as tmp,patch.object(store,'DB',Path(tmp)/'new.sqlite3'),patch.object(external_catalogs,'bundle',return_value={'sources':[fixture],'catalogs':[]}),patch('taxonomy_sources.available',return_value=True),patch('taxonomy_sources.model_name',return_value='primary/model'),patch('taxonomy_sources.request_response',side_effect=replies) as request:
+            result=taxonomy_sources.generate('ext-test',fallback_model='fallback/model')
+        self.assertEqual([call.args[2] for call in request.call_args_list],['primary/model','fallback/model'])
+        self.assertEqual(result['status'],'analyzed')
+        self.assertEqual(result['model'],'fallback/model')
+        self.assertEqual(result['declined_by'],['primary/model'])
+
+    def test_bulk_run_skips_finished_work_and_retries_declines_only_on_fallback(self):
+        module=runpy.run_path('taxonomy/alignment_incidents/external/import_catalogs.py')
+        states={'a':'analyzed','d':'declined','s':'saved','e':'error'}
+        self.assertEqual(list(module['analysis_calls'](list(states),states,None)),
+                         [('s',{'fallback_model':None}),('e',{'fallback_model':None})])
+        self.assertEqual(list(module['analysis_calls'](list(states),states,'other/model')),
+                         [('d',{'model':'other/model'}),('s',{'fallback_model':'other/model'}),('e',{'fallback_model':'other/model'})])
+        catalogs,records=module['normalize']()
+        selected=module['select_all'](records)
+        self.assertTrue(set(module['select'](records,10**6))<=set(selected))
+        self.assertFalse(any(module['is_catalog_announcement'](r) for r in records if r['id'] in selected))
+
     def test_arxiv_urls_and_tracking_variants_share_a_key(self):
         self.assertEqual(external_catalogs.canonical_url('https://arxiv.org/pdf/2501.01234v2.pdf'),external_catalogs.canonical_url('http://www.arxiv.org/abs/2501.01234?utm_source=x#section'))

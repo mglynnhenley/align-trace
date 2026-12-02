@@ -18,7 +18,7 @@ Tests, linting and continuous integration. For setup, see the [README](../README
 
 The test suite needs no credentials or network access. To run a single file with pytest, for example `.venv/bin/python -m pytest tests/test_workflow.py`, or without the dev requirements installed, `uv run --with pytest pytest tests/test_workflow.py`.
 
-The taxonomy data has its own tests and reproduction commands; see the [Vals evaluation protocol](../taxonomy/alignment_incidents/vals_evaluation/PROTOCOL.md) and the [external catalogs README](../taxonomy/alignment_incidents/external/README.md).
+The taxonomy data has its own tests and reproduction commands; see the [Vals evaluation protocol](../experiments/vals-taxonomy/PROTOCOL.md) and the [external catalogs README](../taxonomy/alignment_incidents/external/README.md).
 
 ## Continuous integration
 

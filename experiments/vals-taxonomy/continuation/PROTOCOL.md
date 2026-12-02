@@ -23,7 +23,7 @@ With provider configuration already loaded, run:
 
 ```sh
 ALIGNTRACE_LLM_MODE=replay ALIGNTRACE_LLM_CASSETTE=.context/vals-taxonomy/continuation-cassette.jsonl \
-.venv/bin/python taxonomy/alignment_incidents/vals_evaluation/continuation/run.py \
+.venv/bin/python experiments/vals-taxonomy/continuation/run.py \
   --corpus .context/vals-taxonomy/cases.json \
   --previous .context/vals-taxonomy/round2 \
   --output .context/vals-taxonomy/continuation-replayed
@@ -39,7 +39,7 @@ Replay this follow-up after the main replay:
 
 ```sh
 ALIGNTRACE_LLM_MODE=replay ALIGNTRACE_LLM_CASSETTE=.context/vals-taxonomy/continuation-quotes-cassette.jsonl \
-.venv/bin/python taxonomy/alignment_incidents/vals_evaluation/continuation/repair_quotes.py \
+.venv/bin/python experiments/vals-taxonomy/continuation/repair_quotes.py \
   --corpus .context/vals-taxonomy/cases.json \
   --results .context/vals-taxonomy/continuation-replayed
 ```
