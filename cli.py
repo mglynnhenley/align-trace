@@ -1,4 +1,4 @@
-"""Server-side commands behind `python app.py {import-workbook|ideate|discover-incidents|profile-incidents}`."""
+"""Server-side commands behind `python app.py {import-workbook|ideate|discover-incidents|profile-incidents|backup}`."""
 
 import json
 import sys
@@ -13,7 +13,7 @@ from routes.ideation import create_ideation_draft
 from routes.incident_analysis import run_incident_profile
 from routes.incidents import discover_incidents
 
-USAGE = "Usage: python app.py {import-workbook|ideate|discover-incidents|profile-incidents}"
+USAGE = "Usage: python app.py {import-workbook|ideate|discover-incidents|profile-incidents|backup}"
 
 
 def main(app, argv):
@@ -23,10 +23,17 @@ def main(app, argv):
         "ideate": ideate_from_stdin,
         "discover-incidents": discover,
         "profile-incidents": profile_unprofiled_incidents,
+        "backup": back_up_database,
     }
     if len(argv) != 1 or argv[0] not in commands:
         return USAGE
     return commands[argv[0]](app)
+
+
+def back_up_database(_app):
+    target = store.backup()
+    print(f"Backed up {store.DB} to {target}" if target else f"No database at {store.DB} yet; nothing to back up.")
+    return 0
 
 
 def import_workbook(_app):

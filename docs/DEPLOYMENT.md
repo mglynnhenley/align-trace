@@ -16,7 +16,7 @@ The 300-second worker timeout is needed because model calls are synchronous and 
 
 `ALIGNTRACE_DB` sets the SQLite path. The default is `~/.local/share/aligntrace/aligntrace.sqlite3`; set this to place the database on a persistent volume.
 
-Keep the database outside the working tree and back it up with SQLite's backup API.
+Keep the database outside the working tree, so research, interviews and reviews survive code updates and new checkouts. The default, `~/.local/share/aligntrace/aligntrace.sqlite3`, is shared by every checkout on the machine; don't point `ALIGNTRACE_DB` at a file inside a workspace. `make backup` (or `python app.py backup`) copies it with SQLite's online backup API to `backups/` next to the database and keeps the newest 20 copies. `make run` backs up before every start. Schema changes so far only add tables and columns, so an older backup opens with newer code; keep it that way.
 
 ## Access
 
