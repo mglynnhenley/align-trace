@@ -15,6 +15,11 @@ function node(name, attributes = {}, ...children) {
   return element;
 }
 
+/* Replaces an element's children, skipping empty values the way node() does. */
+function setContent(element, ...children) {
+  element.replaceChildren(...children.flat(Infinity).filter(isRenderable));
+}
+
 function icon(name) {
   const namespace = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(namespace, "svg");
@@ -35,8 +40,14 @@ async function api(path, method = "GET", data) {
   };
   const response = await fetch(path, options);
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || "The request failed. Try again.");
+  if (!response.ok) throw Object.assign(new Error(result.error || "The request failed. Try again."), { status: response.status });
   return result;
+}
+
+// Like api(), but resolves to null when the endpoint does not exist yet (404), so a page can say so instead of failing.
+async function apiIfAvailable(path) {
+  try { return await api(path); }
+  catch (error) { if (error.status === 404) return null; throw error; }
 }
 
 function externalLink(value, text = value) {
@@ -78,4 +89,49 @@ function flash(text) {
   toast.hidden = false;
   clearTimeout(toastTimeout);
   toastTimeout = setTimeout(() => { toast.hidden = true; }, 6000);
+}
+
+const plural = (count, word, many = word + "s") => `${count} ${count === 1 ? word : many}`;
+
+function shorten(text, limit) {
+  return text.length <= limit ? text : text.slice(0, limit - 1).trimEnd() + "…";
+}
+
+/* A button that runs `action` once per click, disabled while it runs. Failures are shown as a toast. */
+function actionButton(label, action, className = "secondary", symbol) {
+  const control = button(label, className, symbol);
+  control.addEventListener("click", async () => {
+    control.disabled = true;
+    try { await action(); }
+    catch (error) { flash(error.message); }
+    finally { control.disabled = false; }
+  });
+  return control;
+}
+
+/* A <select> from [value, label] pairs. */
+function selectControl(choices, value = "", attributes = {}) {
+  const control = node("select", attributes, choices.map(([key, label]) => node("option", { value: key }, label)));
+  control.value = value;
+  return control;
+}
+
+function showMoreRow(container, label, onClick) {
+  const more = button(label, "secondary");
+  more.addEventListener("click", onClick);
+  const row = node("div", { class: "source-history-row" }, more);
+  container.append(row);
+  return row;
+}
+
+/* Renders the first `size` items, then a control that reveals the rest in place. Hidden items are rendered only on demand. */
+function appendCollapsed(container, items, renderItem, size = 5) {
+  container.append(...items.slice(0, size).map(renderItem));
+  const hidden = items.slice(size);
+  if (!hidden.length) return;
+  const row = showMoreRow(container, `Show ${hidden.length} more`, () => {
+    const revealed = hidden.map(renderItem);
+    row.replaceWith(...revealed);
+    revealed[0].querySelector("summary, button, a")?.focus();
+  });
 }

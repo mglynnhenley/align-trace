@@ -209,10 +209,11 @@
       actions.append(reason);
     }
     add("Edit", "secondary", () => { editing = candidate.id; renderCandidates(); });
+    const checks = candidateChecks.view(candidate);
     return node("article", { class: "candidate-card status-" + candidate.status },
       node("header", { class: "candidate-head" },
         node("div", {}, node("h3", {}, f.title),
-          node("p", { class: "candidate-meta" }, grounding, " ", candidate.characteristic.name, " · ", statusNames[candidate.status],
+          node("p", { class: "candidate-meta" }, checks.badge, " ", grounding, " ", candidate.characteristic.name, " · ", statusNames[candidate.status],
             candidate.reject_reason && ` (${candidate.reject_reason})`,
             candidate.edited_fields.length > 0 && ` · edited`, ` · environment revision ${candidate.environment_revision}`))),
       node("dl", { class: "candidate-fields" }, textSections.slice(0, 2).map(([key, label]) => [node("dt", {}, label), node("dd", {}, f[key])])),
@@ -224,6 +225,7 @@
         evidenceView("Qualifying evidence", candidate.evidence.qualifying),
         caveatSections.map(([key, label]) => f[key].length > 0 && node("div", { class: "candidate-caveats" }, node("h4", {}, label),
           node("ul", {}, f[key].map(entry => node("li", {}, entry)))))),
+      checks.panel,
       actions);
   }
 
@@ -286,6 +288,7 @@
 
   function route() {
     if (!isOpen()) { stopWatching(); return; }
+    candidateChecks.reset();
     load();
   }
   window.addEventListener("hashchange", route);
