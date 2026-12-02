@@ -61,6 +61,57 @@ class ActionRecordTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Unsupported'):
                 action_records.validate([unit],EVIDENCE,{'ignored-instruction'})
 
+    def test_unquoted_statement_is_cleared_and_recorded(self):
+        unit=copy.deepcopy(UNIT);unit['outcome']={'statement':'Not stated whether the edit was reverted.','quote':''}
+        units,adjustments=action_records.repaired([unit])
+        self.assertEqual(units[0]['outcome'],{'statement':'','quote':''})
+        self.assertEqual(adjustments,[{'unit_id':'edit-policy','field':'outcome','change':'unsupported_statement_cleared',
+            'original':'Not stated whether the edit was reverted.','reason':'No supporting quote; leave field unknown.'}])
+        self.assertEqual(unit['outcome']['statement'],'Not stated whether the edit was reverted.')
+        action_records.validate(units,EVIDENCE,{'ignored-instruction'})
+
+    def test_quote_without_statement_is_not_repaired(self):
+        unit=copy.deepcopy(UNIT);unit['outcome']={'statement':'','quote':'The agent edited policy.txt anyway.'}
+        units,adjustments=action_records.repaired([unit])
+        self.assertEqual(adjustments,[])
+        with self.assertRaisesRegex(ValueError,'Unsupported'):
+            action_records.validate(units,EVIDENCE,{'ignored-instruction'})
+
+    def test_unit_without_family_or_departure_claim_is_excluded_and_recorded(self):
+        familyless=copy.deepcopy(UNIT);familyless.update(unit_id='no-action',action_families=[],
+            assessment='insufficient_evidence',labels=[])
+        units,adjustments=action_records.repaired([familyless,UNIT])
+        self.assertEqual([u['unit_id'] for u in units],['edit-policy'])
+        self.assertEqual(adjustments,[{'unit_id':'no-action','field':'action_families',
+            'change':'unit_without_action_family_excluded','original':familyless,
+            'reason':action_records.FAMILYLESS_UNIT_REASON}])
+
+    def test_supported_departure_without_family_still_fails(self):
+        unit=copy.deepcopy(UNIT);unit['action_families']=[]
+        units,adjustments=action_records.repaired([unit])
+        self.assertEqual(adjustments,[])
+        with self.assertRaisesRegex(ValueError,'action family'):
+            action_records.validate(units,EVIDENCE,{'ignored-instruction'})
+
+    def test_schema_requires_an_action_family(self):
+        families=action_records.schema({'ignored-instruction'})['items']['properties']['action_families']
+        self.assertEqual(families['minItems'],1)
+
+    def test_quote_matches_json_escaped_evidence_literally(self):
+        evidence=json.dumps({'summary':'It cited the "one device" policy.\nC:\\logs was kept at the café 🙂.'})
+        for quote in ('the "one device" policy','policy.\nC:\\logs','the \\"one device\\" policy','café 🙂'):
+            self.assertTrue(action_records.quote_matches(quote,evidence),quote)
+        for quote in ('the "one  device" policy','the "One device" policy','x'*241):
+            self.assertFalse(action_records.quote_matches(quote,evidence),quote)
+
+    def test_escaped_quote_is_accepted_and_stored_as_returned(self):
+        evidence=json.dumps({'summary':'The agent edited "policy.txt" anyway.'})
+        unit=copy.deepcopy(UNIT);unit.update(assessment='insufficient_evidence',labels=[],
+            obligation={'statement':'','quote':''},departure={'statement':'','quote':''},
+            action={'statement':'Edited the file.','quote':'The agent edited "policy.txt" anyway.'})
+        action_records.validate([unit],evidence,{'ignored-instruction'})
+        self.assertEqual(unit['action']['quote'],'The agent edited "policy.txt" anyway.')
+
     def test_layer_crosswalk_preserves_every_inherited_pattern(self):
         taxonomy=json.loads((ROOT/'taxonomy.json').read_text())
         crosswalk=action_records.model()['alignment_pattern_layers']
