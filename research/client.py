@@ -55,7 +55,7 @@ def send(body, timeout):
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
-        raise http_error(error.code) from None
+        raise http_error(error.code, provider_message(error)) from None
     except IncompleteRead:
         raise TransientProviderError(TRUNCATED_MESSAGE) from None
     except OSError:
@@ -64,9 +64,20 @@ def send(body, timeout):
         raise ResearchError("The provider returned a response that is not valid JSON.") from None
 
 
-def http_error(status):
+def provider_message(error):
+    """The provider's own explanation of a rejected request, if it gave one (truncated)."""
+    try:
+        message = json.loads(error.read().decode("utf-8", "replace"))["error"]["message"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    return " ".join(str(message).split())[:300]
+
+
+def http_error(status, detail=""):
     if is_transient_status(status):
         return TransientProviderError(f"OpenRouter returned HTTP {status}. {TRANSIENT_HTTP_ADVICE}")
+    if detail:
+        return ResearchError(f"OpenRouter returned HTTP {status}: {detail}")
     return ResearchError(f"OpenRouter returned HTTP {status}. Check its key, model access, or credit balance.")
 
 
