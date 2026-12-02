@@ -6,14 +6,16 @@ Rebuilding does not fetch the network. Original source labels and severity are n
 import argparse
 import hashlib
 import json
+import os
 import re
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import closing
+from contextlib import closing, nullcontext
 from pathlib import Path
 
 import alignment_taxonomy
 import external_catalogs
+import research.cassette
 import store
 import taxonomy_sources
 
@@ -77,13 +79,22 @@ def normalize():
 canonical=external_catalogs.canonical_url
 
 
+def is_catalog_announcement(record):
+    return bool(re.search(r'starts a page tracking|launches? (?:a |an )?(?:database|incident tracker)',record['title'],re.I))
+
+
+def select_all(records):
+    """Every incident record, excluding announcements of the catalogs themselves."""
+    return [r['id'] for r in records if not is_catalog_announcement(r)]
+
+
 def select(records,limit):
     # Round-robin across databases and action-oriented keywords. Prioritize reporting absent
     # from the original catalog. No classifier outputs or severity scores affect selection.
     buckets=defaultdict(list)
     keywords=['delete|overwrite|rename|modif','exfil|leak|upload|publish','credential|token|password|secret','approval|permission|gate|monitor|shutdown','fabricat|false|mislead|claim','inject|exploit|execut|command']
     for r in records:
-        if re.search(r'starts a page tracking|launches? (?:a |an )?(?:database|incident tracker)',r['title'],re.I):
+        if is_catalog_announcement(r):
             continue
         text=r['evidence'].lower()
         for i,pattern in enumerate(keywords):
@@ -101,10 +112,10 @@ def select(records,limit):
     return selected
 
 
-def run(db_path,limit=0,workers=3):
+def run(db_path,limit=0,workers=3,analyze_all=False,fallback_model=None):
     catalogs,records=normalize()
     store.DB=Path(db_path).resolve()
-    selected=select(records,limit)
+    selected=select_all(records) if analyze_all else select(records,limit)
     previous=external_catalogs.bundle()
     prior={s['id']:s for s in previous['sources']}
     # Stable source IDs + evidence hashes make repeated imports resumable and idempotent.
@@ -114,18 +125,11 @@ def run(db_path,limit=0,workers=3):
             sid=record['id']; row=db.execute('SELECT data FROM taxonomy_sources WHERE id=?',(sid,)).fetchone()
             saved=json.loads(row['data']) if row else prior.get(sid)
             if saved and saved.get('evidence_sha256')==record['evidence_sha256']:
-                record.update({k:saved[k] for k in ('status','result','error','model','taxonomy_version','action_model_version','import_adjustments') if k in saved})
+                record.update({k:saved[k] for k in ('status','result','error','model','declined_by','taxonomy_version','action_model_version','import_adjustments') if k in saved})
             db.execute('INSERT OR REPLACE INTO taxonomy_sources VALUES (?,?)',(sid,json.dumps(record)))
-    if limit:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            states={r['id']:r['status'] for r in records}
-            calls={pool.submit(taxonomy_sources.generate,sid):sid for sid in selected if states[sid] not in ('analyzed','declined')}
-            for future in as_completed(calls):
-                sid=calls[future]
-                try:
-                    result=future.result(); print(sid,result['status'],len((result.get('result') or {}).get('units',[])),flush=True)
-                except Exception as exc:
-                    print(sid,type(exc).__name__,str(exc),flush=True)
+    if limit or analyze_all:
+        states={r['id']:r['status'] for r in records}
+        analyze_selected(selected,states,workers,fallback_model)
     with closing(store.connect()) as db:
         saved={row['id']:json.loads(row['data']) for row in db.execute('SELECT id,data FROM taxonomy_sources')}
     records=[saved[r['id']] for r in records]
@@ -140,7 +144,46 @@ def run(db_path,limit=0,workers=3):
     print('IMPORT',len(records),'source records',report['counts'],flush=True)
 
 
+def analysis_calls(selected,states,fallback_model):
+    """Yield (source_id, generate kwargs). Analyzed sources are skipped; declined ones only retry on a fallback model."""
+    for sid in selected:
+        if states[sid]=='analyzed':
+            continue
+        if states[sid]=='declined':
+            if fallback_model:
+                yield sid,{'model':fallback_model}
+            continue
+        yield sid,{'fallback_model':fallback_model}
+
+
+def analyze_selected(selected,states,workers,fallback_model):
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        calls={pool.submit(taxonomy_sources.generate,sid,**options):sid for sid,options in analysis_calls(selected,states,fallback_model)}
+        for future in as_completed(calls):
+            sid=calls[future]
+            try:
+                result=future.result()
+                units=len((result.get('result') or {}).get('units',[]))
+                print(sid,result['status'],units,result.get('model',''),result.get('error','')[:120],flush=True)
+            except Exception as exc:
+                print(sid,type(exc).__name__,str(exc),flush=True)
+
+
+def recording(path):
+    """Record model calls to `path` unless ALIGNTRACE_LLM_MODE already chooses a mode."""
+    if os.environ.get('ALIGNTRACE_LLM_MODE','').strip():
+        return nullcontext()
+    return research.cassette.use(path,'record')
+
+
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('--db',default='.context/external-taxonomy.sqlite3')
-    parser.add_argument('--analyze-limit',type=int,default=0);parser.add_argument('--workers',type=int,default=3)
-    args=parser.parse_args();run(args.db,args.analyze_limit,args.workers)
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--db',default='.context/external-taxonomy.sqlite3')
+    parser.add_argument('--analyze-limit',type=int,default=0,help='Analyze up to N records chosen by keyword round-robin.')
+    parser.add_argument('--all',action='store_true',help='Analyze every incident record not yet analyzed.')
+    parser.add_argument('--fallback-model',help='OpenRouter model to use when the configured model declines a record.')
+    parser.add_argument('--workers',type=int,default=3)
+    parser.add_argument('--cassette',default='.context/external-catalogs-cassette.jsonl',help='Where model calls are recorded.')
+    args=parser.parse_args()
+    with recording(args.cassette):
+        run(args.db,args.analyze_limit,args.workers,args.all,args.fallback_model)

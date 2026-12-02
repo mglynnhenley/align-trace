@@ -1,6 +1,6 @@
 # Validation report — v0.1
 
-This preserves the initial qualitative audit. The current taxonomy is v0.3; the subsequent LLM experiment and its limitations are documented in the [Vals report](vals_evaluation/REPORT.md). Mechanical counts remain reproducible against the current version using `build.py`.
+This preserves the initial qualitative audit. The current taxonomy is v0.3; the subsequent LLM experiment and its limitations are documented in the [Vals report](../../experiments/vals-taxonomy/REPORT.md). Mechanical counts remain reproducible against the current version using `build.py`.
 
 ## Finding
 

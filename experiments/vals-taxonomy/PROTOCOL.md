@@ -27,9 +27,9 @@ Example (with credentials already loaded):
 
 ```sh
 ALIGNTRACE_LLM_MODE=record ALIGNTRACE_LLM_CASSETTE=.context/vals-taxonomy/new-cassette.jsonl \
-.venv/bin/python taxonomy/alignment_incidents/vals_evaluation/evaluate.py \
+.venv/bin/python experiments/vals-taxonomy/evaluate.py \
   --corpus .context/vals-taxonomy/cases.json \
-  --taxonomy taxonomy/alignment_incidents/vals_evaluation/taxonomy-v0.1.json \
+  --taxonomy experiments/vals-taxonomy/taxonomy-v0.1.json \
   --output .context/vals-taxonomy/new-run
 ```
 
@@ -50,14 +50,14 @@ The bullets above record the original protocol. These changes occurred during ex
 Dependencies are the project environment (including Beautiful Soup) and `research.client`. No network access is needed for these commands when the recorded local artifacts are present:
 
 ```sh
-.venv/bin/python taxonomy/alignment_incidents/vals_evaluation/prepare_corpus.py \
+.venv/bin/python experiments/vals-taxonomy/prepare_corpus.py \
   --raw-dir .context/vals-taxonomy/raw \
   --output-dir .context/vals-taxonomy/reconstructed
 
 ALIGNTRACE_LLM_MODE=replay ALIGNTRACE_LLM_CASSETTE=.context/vals-taxonomy/round5-cassette.jsonl \
-.venv/bin/python taxonomy/alignment_incidents/vals_evaluation/evaluate.py \
+.venv/bin/python experiments/vals-taxonomy/evaluate.py \
   --corpus .context/vals-taxonomy/reconstructed/narratives.json \
-  --taxonomy taxonomy/alignment_incidents/vals_evaluation/taxonomy-v0.2.json \
+  --taxonomy experiments/vals-taxonomy/taxonomy-v0.2.json \
   --output .context/vals-taxonomy/replayed-round5 \
   --abstentions-from .context/vals-taxonomy/round2
 ```
@@ -72,5 +72,5 @@ Offline checks:
 
 ```sh
 .venv/bin/python -m unittest discover -s taxonomy/alignment_incidents -p 'test_*.py'
-.venv/bin/python -m unittest discover -s taxonomy/alignment_incidents/vals_evaluation -p 'test_*.py'
+.venv/bin/python -m unittest discover -s experiments/vals-taxonomy -p 'test_*.py'
 ```

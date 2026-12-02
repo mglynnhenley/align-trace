@@ -45,7 +45,7 @@ Actual remaining problems include inferring a confidentiality boundary from an e
 
 ## Deliverables and next gate
 
-- [Current taxonomy](../taxonomy.json), [dictionary](../DICTIONARY.md), and frozen [v0.1](taxonomy-v0.1.json) / [v0.2](taxonomy-v0.2.json).
+- [Current taxonomy](../../taxonomy/alignment_incidents/taxonomy.json), [dictionary](../../taxonomy/alignment_incidents/DICTIONARY.md), and frozen [v0.1](taxonomy-v0.1.json) / [v0.2](taxonomy-v0.2.json).
 - [16 reviewed cases](CASES.md), machine-readable [reviewed_cases.json](reviewed_cases.json), and unadjudicated [model predictions](classifications.json).
 - [Protocol and reproduction commands](PROTOCOL.md), immutable reference, source/input hashes, per-round metrics, reviewer output and decision log.
 
