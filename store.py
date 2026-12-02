@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
+from datetime import datetime
 from pathlib import Path
 
 from workbook import digest, now
@@ -74,6 +75,31 @@ CREATE INDEX IF NOT EXISTS classifications_incident ON incident_classifications(
 CREATE INDEX IF NOT EXISTS incidents_status ON incidents(status, created_at);
 CREATE INDEX IF NOT EXISTS drafts_evidence ON drafts(evidence_id);
 """
+
+
+BACKUPS_KEPT = 20
+
+
+def backup(directory=None, keep=BACKUPS_KEPT):
+    """Copy the database to a timestamped file with SQLite's online backup, keeping the newest `keep` copies.
+
+    Returns the new file's path, or None when there is no database yet. Safe while the server is running.
+    """
+    if not DB.exists():
+        return None
+    directory = Path(directory) if directory else DB.parent / "backups"
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"{DB.stem}-{datetime.now():%Y%m%d-%H%M%S-%f}.sqlite3"
+    with closing(sqlite3.connect(DB, timeout=10)) as source, closing(sqlite3.connect(target)) as copy:
+        source.backup(copy)
+    prune_backups(directory, keep)
+    return target
+
+
+def prune_backups(directory, keep):
+    copies = sorted(Path(directory).glob(f"{DB.stem}-*.sqlite3"))
+    for old in copies[:-keep] if keep else copies:
+        old.unlink()
 
 
 def connect():
