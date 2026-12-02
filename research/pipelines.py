@@ -3,15 +3,13 @@
 import json
 import time
 
-import extract
-
 from .client import request_response
 from .errors import ResearchError
 from .prompts import (DYNAMICS_INSTRUCTIONS, EVAL_BRIEF_INSTRUCTIONS, IDEA_INSTRUCTIONS, INSTRUCTIONS,
                       WORKFLOW_FOLLOW_UP, WORKFLOW_RESEARCH, WORKFLOW_TASK_MINING)
 from .schemas import (BRIEF_SCHEMA, IDEA_FIELDS, IDEAS_SCHEMA, SCHEMA, citation_sources, json_schema_format,
                       parse_eval_brief, parse_ideas, parse_plan)
-from .tools import TOOLS, find_evidence, read_article
+from .tools import TOOLS, cited_pages, find_evidence, read_article
 
 
 def provider_request(messages, deadline, tools_pending):
@@ -55,30 +53,8 @@ def public_workflow_findings(base, deadline, *, task_mining=False, parent_card=N
         return [], "unavailable"
     if response.get("error") or response.get("status") in {"failed", "incomplete"}:
         return [], "unavailable"
-    findings = {}
-    for item in response.get("output") or []:
-        if item.get("type") != "message":
-            continue
-        for part in item.get("content") or []:
-            for annotation in part.get("annotations") or []:
-                if annotation.get("type") != "url_citation":
-                    continue
-                url = annotation.get("url", "")
-                excerpt = annotation.get("content") or ""
-                if not isinstance(url, str) or not isinstance(excerpt, str) or not excerpt.strip():
-                    continue
-                try:
-                    normalized = extract.normalize_url(url)
-                except ValueError:
-                    continue
-                if normalized not in findings:
-                    findings[normalized] = {"id": f"P:{len(findings) + 1}",
-                                            "title": str(annotation.get("title") or normalized)[:250],
-                                            "section": "Public workflow excerpt", "url": normalized,
-                                            "excerpt": excerpt.strip()[:1500]}
-                if len(findings) == 5:
-                    return list(findings.values()), "found"
-    return list(findings.values()), "found" if findings else "empty"
+    findings = cited_pages(response, "P:", "Public workflow excerpt", limit=5)
+    return findings, "found" if findings else "empty"
 
 
 def run_ideas(base, catalog, sources, *, parent_card=None):

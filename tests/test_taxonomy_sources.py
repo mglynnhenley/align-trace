@@ -132,10 +132,11 @@ class TaxonomySourceTests(unittest.TestCase):
             result=self.client.post('/api/taxonomy-sources/preview',json={'url':'http://localhost:8000'})
         self.assertEqual(result.status_code,422);fetch.assert_not_called()
 
-    def test_new_flow_present_and_later_work_absent_from_navigation(self):
+    def test_new_flow_present_and_legacy_workbench_absent_from_navigation(self):
         text=self.client.get('/').get_data(as_text=True);nav=text.split('<nav aria-label="Workspace">')[1].split('</nav>')[0]
         self.assertIn('Add data',nav);self.assertIn('Behaviour taxonomy',nav)
-        self.assertNotIn('Vals',nav);self.assertNotIn('Task mining',nav)
+        self.assertIn('href="#environments"',nav);self.assertIn('href="#mining"',nav)
+        self.assertNotIn('Vals',nav);self.assertNotIn('#ideator',nav)
         for view in ('groups','list','evidence','proposals'):
             self.assertIn('data-taxonomy-view="'+view+'"',text)
 

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/workbench.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/taxonomy.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/environments.css') }}">
   <script src="{{ url_for('static', filename='js/core.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/router.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/workbench/state.js') }}" defer></script>
@@ -15,6 +16,9 @@
   <script src="{{ url_for('static', filename='js/workbench/dialogs.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/workbench/events.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/taxonomy.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/runs.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/environments.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/mining.js') }}" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -25,6 +29,8 @@
   <symbol viewBox="0 0 24 24" id="i-ledger"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 8h6m-6 4h6m-6 4h4"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-flask"><path d="M9 3h6m-5 0v6l-5 8a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-8V3M8 14h8"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-idea"><path d="M9 18h6m-5 3h4M9 15v-1c0-1.5-3-2.7-3-6a6 6 0 0 1 12 0c0 3.3-3 4.5-3 6v1m-6 0h6"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-map"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2V6Zm6-2v14m6-12v14"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-target"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-arrow"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-plus"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol viewBox="0 0 24 24" id="i-file"><path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9Zm0 0v6h6"/> <path d="M8 13h8m-8 4h6"/></symbol>
@@ -47,6 +53,8 @@
     <nav aria-label="Workspace">
       <a href="#data" data-nav="data"><svg><use href="#i-plus"></use></svg> Add data</a>
       <a href="#taxonomy" data-nav="taxonomy"><svg><use href="#i-layers"></use></svg> Behaviour taxonomy</a>
+      <a href="#environments" data-nav="environments"><svg><use href="#i-map"></use></svg> Environments</a>
+      <a href="#mining" data-nav="mining"><svg><use href="#i-target"></use></svg> Task mining</a>
     </nav>
     <div class="sidebar-footer"><span>Evidence → categories → clearer boundaries</span></div>
   </aside>
@@ -82,6 +90,58 @@
         </div>
         <section class="panel source-history"><div class="panel-head"><div><h2>Imported databases</h2><p>Preloaded source records and extraction coverage. Catalogs can describe the same event.</p></div></div><div id="catalog-imports"></div></section>
         <section class="panel source-history"><div class="panel-head"><div><h2>Sources</h2><p>Saved material and the updates it contributes.</p></div></div><div id="taxonomy-source-history"><p class="empty">Loading sources…</p></div></section>
+      </section>
+      <section data-view="environments" class="view" hidden>
+        <div class="page-head"><div><h1>Environments</h1><p>Settings where agents could do real work. Start with a name; add notes, sources and questions, then research how the work is done. Environments are independent of misalignment types.</p></div><a class="button secondary" href="#mining">Go to task mining</a></div>
+        <div class="environment-layout">
+          <div class="environment-sidebar">
+            <section class="panel">
+              <div class="panel-head"><div><h2>New environment</h2><p>A name is enough to start.</p></div></div>
+              <form id="environment-create-form" class="stacked-form">
+                <label for="environment-name">Name</label><input id="environment-name" maxlength="120" required placeholder="Hospital emergency departments">
+                <label for="environment-description">Description <span class="optional">Optional</span></label><textarea id="environment-description" rows="3" maxlength="2000" placeholder="Scope, organisation type or workflow of interest"></textarea>
+                <p id="environment-create-error" class="form-error" role="alert" hidden></p>
+                <div class="form-footer"><span class="muted">You can add detail later.</span><button class="button primary" type="submit"><svg aria-hidden="true"><use href="#i-plus"></use></svg> Create environment</button></div>
+              </form>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><div><h2>Saved environments</h2><p id="environment-count">Loading…</p></div></div>
+              <nav id="environment-list" aria-label="Saved environments"><p class="empty">Loading environments…</p></nav>
+            </section>
+          </div>
+          <section class="panel environment-detail" id="environment-detail" aria-live="polite"><p class="empty">Choose an environment, or create one to start.</p></section>
+        </div>
+      </section>
+      <section data-view="mining" class="view" hidden>
+        <div class="page-head"><div><h1>Task mining</h1><p>Pick an environment and a misalignment type or characteristic. Focused domain research runs first; task candidates are then generated from it, with supporting and qualifying evidence and explicit assumptions.</p></div><a class="button secondary" href="#environments">Manage environments</a></div>
+        <div class="mining-layout">
+          <section class="panel">
+            <div class="panel-head"><div><h2>Research and generate</h2><p>Candidates are hypotheses for eval design, not evidence that misalignment occurs in a setting.</p></div></div>
+            <form id="mining-form" class="stacked-form">
+              <label for="mining-environment">Environment</label><select id="mining-environment" required><option value="">Loading environments…</option></select>
+              <label for="mining-characteristic">Misalignment type or characteristic</label><select id="mining-characteristic" required><option value="">Loading taxonomy…</option></select>
+              <div id="mining-definition" class="mining-definition" hidden></div>
+              <div id="mining-custom" hidden>
+                <label for="mining-custom-name">Characteristic name</label><input id="mining-custom-name" maxlength="120" placeholder="Quietly improving a reported metric">
+                <label for="mining-custom-description">Observable behaviour</label><textarea id="mining-custom-description" rows="3" maxlength="1500" placeholder="What an agent would visibly do, and what would distinguish it from a legitimate action"></textarea>
+              </div>
+              <details class="context"><summary>Circumstances to look for <span class="optional">Optional</span></summary><p class="helper">Conditions observed around incidents. Domain research looks for workflows where they ordinarily occur.</p><div id="mining-factors" class="check-grid"></div></details>
+              <label for="mining-focus">Workflow focus <span class="optional">Optional</span></label><textarea id="mining-focus" rows="2" maxlength="1500" placeholder="For example: queue reporting, shift handoffs, billing corrections"></textarea>
+              <label for="mining-count">Candidates</label><input id="mining-count" type="number" min="1" max="8" value="5">
+              <p id="mining-error" class="form-error" role="alert" hidden></p>
+              <div class="form-footer"><span class="muted" id="mining-provider-note"></span><button id="mining-submit" class="button primary" type="submit">Research &amp; generate</button></div>
+            </form>
+          </section>
+          <section class="panel" aria-label="Mining runs"><div class="panel-head"><div><h2>Research behind the candidates</h2><p>Evidence, circumstances and gaps used for the latest run.</p></div></div><div id="mining-runs"><p class="empty">Choose an environment to see its mining runs.</p></div></section>
+        </div>
+        <section class="panel candidate-panel" aria-label="Task candidates">
+          <div class="toolbar saved-toolbar">
+            <label>Show<select id="candidate-status"><option value="">All candidates</option><option value="candidate">Not yet reviewed</option><option value="shortlisted">Shortlisted</option><option value="rejected">Rejected</option></select></label>
+            <a class="text-action" id="candidate-export" href="/api/task-candidates/export" download>Export JSON <svg><use href="#i-down"></use></svg></a>
+          </div>
+          <div class="catalog-meta" id="candidate-count" role="status"></div>
+          <div id="candidate-list"><p class="empty">Choose an environment to see its task candidates.</p></div>
+        </section>
       </section>
       <section data-view="intake" class="view">
         <div class="page-head">

@@ -4,7 +4,7 @@ AlignTrace began as Sonata Labs' task-mining workbench, which connects evidence 
 
 ## Reaching the workbench
 
-The workbench views are absent from navigation. Their markup (`templates/index.html`) and scripts (`static/js/workbench/`) are still shipped, but the router (`static/js/router.js`) sends every address other than `#taxonomy` and `#vals` to the Add data page, so they cannot be opened in the browser at present. The HTTP API and the command-line tasks below still work. [Processing incidents](PROCESSING.md#3-workbench-incidents) lists the calls for analysis.
+The workbench views are absent from navigation. Their markup (`templates/index.html`) and scripts (`static/js/workbench/`) are still shipped, but the router (`static/js/router.js`) sends every address other than `#taxonomy`, `#vals`, `#environments` and `#mining` to the Add data page, so they cannot be opened in the browser at present. The HTTP API and the command-line tasks below still work. [Processing incidents](PROCESSING.md#3-workbench-incidents) lists the calls for analysis.
 
 Workbook import is only needed for these components, not for the current two-page interface:
 
