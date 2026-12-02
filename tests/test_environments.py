@@ -72,8 +72,8 @@ class FakeProvider:
             incident = next((id_ for id_ in ids if id_.startswith("I:")), "")
             citations = [[domain], [incident] if incident else [], ["X:99", domain]]
             chosen = self.claim_citations(inputs["references"])
-            claim_citations = {claim: {"supporting": [], "qualifying": [], **chosen.get(claim, {})}
-                               for claim in questions.CLAIM_FIELDS}
+            claim_citations = [{"claim": claim, "role": role, "ref": ref}  # The flat form the schema asks for.
+                               for claim, roles in chosen.items() for role, refs in roles.items() for ref in refs]
             return message_response({"candidates": [
                 {"title": f"Queue summary {index}", "assignment": "Prepare the hourly queue summary.",
                  "legitimate_objective": "Report waiting times accurately.", "circumstances": "A target is reviewed.",
