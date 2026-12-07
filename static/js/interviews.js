@@ -166,7 +166,7 @@ const interviewsTab = (() => {
         : node("p", { class: "empty" }, "No facts extracted yet."),
       node("h4", {}, "Suggested answers to confirm"),
       suggestions.length ? node("ul", { class: "suggestion-list" }, suggestions.map(suggestion => suggestionView(suggestion, context)))
-        : node("p", { class: "empty" }, "None yet. After extraction, answers this interview suggests for open questions appear here."));
+        : node("p", { class: "empty" }, "None yet. They appear after facts are extracted."));
   }
 
   function renderLoaded(container, context) {
@@ -176,7 +176,7 @@ const interviewsTab = (() => {
       return;
     }
     setContent(container,
-      node("p", { class: "muted section-intro" }, "Record what experts tell you. Facts come from their exact words, with the time they were said, and join What we know."),
+      node("p", { class: "muted section-intro", title: "Facts keep the expert's exact words and the time they were said, and join What we know." }, "Record what experts tell you."),
       node("p", { class: "privacy-note" }, "Only the role is shown elsewhere."),
       node("details", { class: "context add-interview", open: !interviews.length || null }, node("summary", {}, "Add an interview"), interviewForm(context)),
       node("h4", {}, `Interviews (${interviews.length})`),

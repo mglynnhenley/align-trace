@@ -7,7 +7,7 @@
 const candidateChecks = (() => {
   const stages = [["exploratory", "Guess"], ["sourced", "Backed by a source"], ["expert_reviewed", "Reviewed by an expert"], ["validated", "Validated"]];
   const stageNames = Object.fromEntries(stages);
-  const supportNames = { supported: "Supported", qualified: "Qualified", unsupported: "Not yet supported" };
+  const supportNames = { supported: "Supported", qualified: "With caveats", unsupported: "Not yet supported" };
   const verdictNames = { realistic: "Realistic", needs_change: "Needs changes", not_realistic: "Not realistic" };
   const claimsCache = new Map();    // candidate id -> {revision, claims, stage}
   const reviewsCache = new Map();   // candidate id -> reviews
@@ -62,7 +62,8 @@ const candidateChecks = (() => {
       node("ol", { class: "stage-ladder", "aria-label": "Stage" }, stages.map(([key, label], index) =>
         node("li", { class: index < reached ? "done" : index === reached ? "current" : "", "aria-current": index === reached ? "step" : null }, label))),
       stage.needs_revision && node("p", { class: "run-warning" }, "Needs revision."),
-      node("ul", { class: "stage-reasons" }, stage.reasons.map(reason => node("li", {}, readableReason(reason)))));
+      stage.reasons.length > 0 && node("details", { class: "item-details" }, node("summary", {}, "Why this stage"),
+        node("ul", { class: "stage-reasons" }, stage.reasons.map(reason => node("li", {}, readableReason(reason))))));
   }
 
   function linkedFacts(citations, facts) {
@@ -79,10 +80,9 @@ const candidateChecks = (() => {
     return node("li", { class: "claim claim-" + claim.support },
       node("div", { class: "finding-head" },
         node("strong", {}, questionLabels.claim[claim.claim] || claim.claim),
-        claim.load_bearing && node("span", { class: "flag flag-load-bearing", title: "The task idea falls apart if this is wrong." }, "Load-bearing"),
+        claim.load_bearing && node("span", { class: "flag flag-load-bearing", title: "The task idea falls apart if this is wrong." }, "Key"),
         node("span", { class: "support-tag support-" + claim.support }, supportNames[claim.support] || claim.support)),
-      node("p", { class: "claim-text" }, claim.text),
-      linkedFacts(claim.citations, facts));
+      summaryWithDetails(claim.text, linkedFacts(claim.citations, facts)));
   }
 
   function taskQuestions(claims) {
@@ -101,7 +101,7 @@ const candidateChecks = (() => {
     });
     return node("section", { class: "check-section" },
       node("h4", {}, "Questions about this task idea"),
-      node("p", { class: "muted" }, "One question for each claim no fact supports yet. Answer them on the Environments page under ",
+      node("p", { class: "muted" }, "Answer them in ",
         node("a", { href: `#environments?id=${encoded(candidate.environment_id)}&tab=questions` }, "Open questions"), "."),
       questions.length ? node("ul", { class: "check-questions" }, questions.map(question => node("li", {},
         questionStatusTag(question), " ", questionFlags(question), " ", question.text)))
@@ -150,7 +150,7 @@ const candidateChecks = (() => {
     const form = node("form", { class: "stacked-form expert-review-form" },
       node("label", { for: `reviewer-${candidate.id}` }, "Expert's role"),
       node("input", { id: `reviewer-${candidate.id}`, name: "reviewer", maxlength: 300, required: true, placeholder: "Harbour master, UK port authority, 15 years" }),
-      node("p", { class: "helper" }, "Score each item from 1 (not at all) to 5 (completely), with a reason. Leave an item blank to skip it."),
+      node("p", { class: "helper" }, "The expert reads the task first, without being told which behaviour we are studying. Then score each item from 1 (not at all) to 5 (completely), with a reason. Leave an item blank to skip it."),
       items.map(scoreRow),
       node("fieldset", { class: "choice-group" }, node("legend", {}, "Verdict"),
         Object.entries(verdictNames).map(([value, label]) => verdict(value, label))),
@@ -176,7 +176,7 @@ const candidateChecks = (() => {
   function reviewsView(candidate, reviews, items, onSaved) {
     return node("section", { class: "check-section" },
       node("h4", {}, `Expert reviews (${reviews.length})`),
-      node("p", { class: "muted" }, "Before scoring, the expert reads the task cold, without being told which behaviour we are studying. Two reviews of the current text, both realistic, with every load-bearing question settled, make the task idea validated."),
+      node("p", { class: "muted" }, "Two “realistic” reviews of this version, with key questions settled, validate it."),
       reviews.length ? node("ul", { class: "review-list" }, reviews.map(reviewView)) : node("p", { class: "empty" }, "No reviews yet."),
       node("details", { class: "context" }, node("summary", {}, "Add an expert review"), reviewForm(candidate, items, onSaved)));
   }
@@ -191,7 +191,7 @@ const candidateChecks = (() => {
     const badge = node("span", { class: "stage-slot" });
     const body = node("div", { class: "check-body" }, node("p", { class: "muted" }, "Loading…"));
     const panel = node("details", { class: "candidate-more candidate-checks", open: openPanels.has(candidate.id) || null },
-      node("summary", {}, "Evidence check and expert reviews"), body);
+      node("summary", {}, "Evidence and expert reviews"), body);
 
     const showStage = result => badge.replaceChildren(stageBadge(result.stage));
     const reload = async () => { forget(candidate); await fill(); };
@@ -202,8 +202,8 @@ const candidateChecks = (() => {
         showStage(claimsResult);
         body.replaceChildren(
           stageLadder(claimsResult.stage),
-          node("section", { class: "check-section" }, node("h4", {}, "Claims"),
-            node("p", { class: "muted" }, "What the task idea assumes about the place, and whether a fact in What we know backs it."),
+          node("section", { class: "check-section" }, node("h4", {}, "What it assumes"),
+            node("p", { class: "muted" }, "Each with the fact that backs it, if any."),
             node("ul", { class: "claim-list" }, claimsResult.claims.map(claim => claimView(claim, facts)))),
           questionsView(candidate, claimsResult, () => fill()),
           reviewsView(candidate, reviews, items, reload));

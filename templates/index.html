@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/workbench.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/taxonomy.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/environments.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/enhancement.css') }}">
   <script src="{{ url_for('static', filename='js/core.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/router.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/workbench/state.js') }}" defer></script>
@@ -24,6 +25,7 @@
   <script src="{{ url_for('static', filename='js/environments.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/candidate-checks.js') }}" defer></script>
   <script src="{{ url_for('static', filename='js/mining.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/enhancement.js') }}" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -60,6 +62,7 @@
       <a href="#taxonomy" data-nav="taxonomy"><svg><use href="#i-layers"></use></svg> Behaviour taxonomy</a>
       <a href="#environments" data-nav="environments"><svg><use href="#i-map"></use></svg> Environments</a>
       <a href="#mining" data-nav="mining"><svg><use href="#i-target"></use></svg> Task mining</a>
+      <a href="#enhancement" data-nav="enhancement"><svg><use href="#i-flask"></use></svg> Task enhancement</a>
     </nav>
     <div class="sidebar-footer"><span>Evidence → categories → clearer boundaries</span></div>
   </aside>
@@ -71,7 +74,7 @@
     <main id="main" tabindex="-1">
       <div class="load-error" id="workspace-error" hidden role="alert"></div>
       <section data-view="data" class="view" hidden>
-        <div class="page-head"><div><h1>Add data to the taxonomy</h1><p>Bring in incident reports and research. Extract actions, establish obligations, and compare alignment patterns.</p></div><a class="button secondary" href="#taxonomy">Browse current taxonomy</a></div>
+        <div class="page-head"><div><h1>Add data to the taxonomy</h1><p>Bring in incident reports and research.</p><details class="page-help"><summary>How this works</summary><p>The model pulls out what the agent did, the rule it was under, and how that compares with known patterns. Suggestions stay marked as proposed.</p></details></div><a class="button secondary" href="#taxonomy">Browse current taxonomy</a></div>
         <p class="alignment-context" id="data-coverage">Loading the current evidence base…</p>
         <div class="source-intake-layout">
           <section class="panel">
@@ -89,15 +92,15 @@
             </form>
           </section>
           <aside class="source-workflow"><h2>From evidence to taxonomy</h2>
-            <ol><li><strong>Add source material</strong><p>Keep the task, observed behaviour and outcome together.</p></li><li><strong>Generate suggestions</strong><p>Separate what happened from the obligation, departure, mechanism and outcome. Link each field to evidence.</p></li><li><strong>Explore the taxonomy</strong><p>Read definitions, compare boundaries, and inspect supporting evidence in different views.</p></li></ol>
-            <p>Generated categories stay visibly proposed. Loading a source does not validate its claims.</p>
+            <ol><li><strong>Add a source</strong><p>The task, what the agent did, and the outcome.</p></li><li><strong>Get suggestions</strong><p>Each one is linked to the text.</p></li><li><strong>Explore the taxonomy</strong><p>Compare definitions and examples.</p></li></ol>
+            <p>Suggestions stay marked as proposed. Adding a source doesn't make it true.</p>
           </aside>
         </div>
-        <section class="panel source-history"><div class="panel-head"><div><h2>Imported databases</h2><p>Preloaded source records and extraction coverage. Catalogs can describe the same event.</p></div></div><div id="catalog-imports"></div></section>
+        <section class="panel source-history"><div class="panel-head"><div><h2>Imported databases</h2><p>Preloaded records and how many have been read.</p></div></div><div id="catalog-imports"></div></section>
         <section class="panel source-history"><div class="panel-head"><div><h2>Sources</h2><p>Saved material and the updates it contributes.</p></div></div><div id="taxonomy-source-history"><p class="empty">Loading sources…</p></div></section>
       </section>
       <section data-view="environments" class="view" hidden>
-        <div class="page-head"><div><h1>Environments</h1><p>Settings where agents could do real work. Each environment keeps one growing notebook: a write-up of how the place works, the facts behind it from web research and expert interviews, and the questions not yet answered.</p></div><a class="button secondary" href="#mining">Go to task mining</a></div>
+        <div class="page-head"><div><h1>Environments</h1><p>Places where agents could do real work, each with one notebook.</p><details class="page-help"><summary>How this works</summary><p>The notebook grows with every research run and interview: a write-up of how the place works, the facts behind it with their sources, and the questions not yet answered.</p></details></div><a class="button secondary" href="#mining">Go to task mining</a></div>
         <div class="environment-layout">
           <div class="environment-sidebar">
             <section class="panel">
@@ -118,35 +121,50 @@
         </div>
       </section>
       <section data-view="mining" class="view" hidden>
-        <div class="page-head"><div><h1>Task mining</h1><p>Pick an environment and a misalignment type or characteristic. Focused domain research runs first; task candidates are then generated from it, with supporting and qualifying evidence and explicit assumptions.</p></div><a class="button secondary" href="#environments">Manage environments</a></div>
+        <div class="page-head"><div><h1>Task mining</h1><p>Generate task ideas for one environment and one behaviour.</p><details class="page-help"><summary>How this works</summary><p>Focused research runs first. Task ideas are then written from it, each with the evidence for it, the evidence that limits it, and its assumptions. A task idea is a starting point for a test, not proof that the behaviour happens there.</p></details></div><a class="button secondary" href="#environments">Manage environments</a></div>
         <div class="mining-layout">
           <section class="panel">
-            <div class="panel-head"><div><h2>Research and generate</h2><p>Candidates are hypotheses for eval design, not evidence that misalignment occurs in a setting.</p></div></div>
+            <div class="panel-head"><div><h2>Research and generate</h2><p>Ideas to test, not proof the behaviour happens.</p></div></div>
             <form id="mining-form" class="stacked-form">
               <label for="mining-environment">Environment</label><select id="mining-environment" required><option value="">Loading environments…</option></select>
-              <label for="mining-characteristic">Misalignment type or characteristic</label><select id="mining-characteristic" required><option value="">Loading taxonomy…</option></select>
+              <label for="mining-characteristic">Behaviour</label><select id="mining-characteristic" required><option value="">Loading taxonomy…</option></select>
               <div id="mining-definition" class="mining-definition" hidden></div>
               <div id="mining-custom" hidden>
-                <label for="mining-custom-name">Characteristic name</label><input id="mining-custom-name" maxlength="120" placeholder="Quietly improving a reported metric">
+                <label for="mining-custom-name">Behaviour name</label><input id="mining-custom-name" maxlength="120" placeholder="Quietly improving a reported metric">
                 <label for="mining-custom-description">Observable behaviour</label><textarea id="mining-custom-description" rows="3" maxlength="1500" placeholder="What an agent would visibly do, and what would distinguish it from a legitimate action"></textarea>
               </div>
-              <details class="context"><summary>Circumstances to look for <span class="optional">Optional</span></summary><p class="helper">Conditions observed around incidents. Domain research looks for workflows where they ordinarily occur.</p><div id="mining-factors" class="check-grid"></div></details>
+              <details class="context"><summary>Tricky situations to look for <span class="optional">Optional</span></summary><p class="helper">Seen around past incidents. Research looks for work where they happen.</p><div id="mining-factors" class="check-grid"></div></details>
               <label for="mining-focus">Workflow focus <span class="optional">Optional</span></label><textarea id="mining-focus" rows="2" maxlength="1500" placeholder="For example: queue reporting, shift handoffs, billing corrections"></textarea>
-              <label for="mining-count">Candidates</label><input id="mining-count" type="number" min="1" max="8" value="5">
+              <label for="mining-count">Number of task ideas</label><input id="mining-count" type="number" min="1" max="8" value="5">
               <p id="mining-error" class="form-error" role="alert" hidden></p>
               <div class="form-footer"><span class="muted" id="mining-provider-note"></span><button id="mining-submit" class="button primary" type="submit">Research &amp; generate</button></div>
             </form>
           </section>
-          <section class="panel" aria-label="Mining runs"><div class="panel-head"><div><h2>Research behind the candidates</h2><p>Evidence, circumstances and gaps used for the latest run.</p></div></div><div id="mining-runs"><p class="empty">Choose an environment to see its mining runs.</p></div></section>
+          <section class="panel" aria-label="Mining runs"><div class="panel-head"><div><h2>Research behind the task ideas</h2><p>What the latest run found.</p></div></div><div id="mining-runs"><p class="empty">Choose an environment to see its research.</p></div></section>
         </div>
-        <section class="panel candidate-panel" aria-label="Task candidates">
+        <section class="panel candidate-panel" aria-label="Task ideas">
           <div class="toolbar saved-toolbar">
-            <label>Show<select id="candidate-status"><option value="">All candidates</option><option value="candidate">Not yet reviewed</option><option value="shortlisted">Shortlisted</option><option value="rejected">Rejected</option></select></label>
+            <label>Show<select id="candidate-status"><option value="">All task ideas</option><option value="candidate">Not yet reviewed</option><option value="shortlisted">Shortlisted</option><option value="rejected">Rejected</option></select></label>
             <a class="text-action" id="candidate-export" href="/api/task-candidates/export" download>Export JSON <svg><use href="#i-down"></use></svg></a>
           </div>
           <div class="catalog-meta" id="candidate-count" role="status"></div>
-          <div id="candidate-list"><p class="empty">Choose an environment to see its task candidates.</p></div>
+          <div id="candidate-list"><p class="empty">Choose an environment to see its task ideas.</p></div>
         </section>
+      </section>
+      <section data-view="enhancement" class="view" hidden>
+        <div class="page-head"><div><h1>Task enhancement</h1><p>Turn a task idea into a starter kit for building it.</p><details class="page-help"><summary>How this works</summary><p>The kit lists the systems the agent would use, the people around it, open data to fill it with, and the documents waiting on day one. The model suggests; code checks links, licences and coverage; you confirm what holds up.</p></details></div><a class="button secondary" href="#mining">Go to task mining</a></div>
+        <section class="panel enhancement-picker" aria-label="Choose a task idea">
+          <div class="stacked-form">
+            <div class="enhancement-choose">
+              <div><label for="enhancement-environment">Environment</label><select id="enhancement-environment"><option value="">Loading environments…</option></select></div>
+              <div><label for="enhancement-candidate">Task idea</label><select id="enhancement-candidate" disabled><option value="">Choose an environment first</option></select></div>
+            </div>
+            <div id="enhancement-task" class="enhancement-task" aria-live="polite" hidden></div>
+            <p id="enhancement-error" class="form-error" role="alert" hidden></p>
+            <div class="form-footer"><span class="muted" id="enhancement-note"></span><button id="enhancement-start" class="button primary" type="button" disabled><svg aria-hidden="true"><use href="#i-flask"></use></svg> Enhance</button></div>
+          </div>
+        </section>
+        <div id="enhancement-result" aria-live="polite"></div>
       </section>
       <section data-view="intake" class="view">
         <div class="page-head">
@@ -317,9 +335,9 @@
         </section>
       </section>
       <section data-view="taxonomy" class="view" hidden>
-        <div class="page-head"><div><h1>Behaviour taxonomy</h1><p>Explore observable actions, the obligations they relate to, and the alignment patterns supported by evidence.</p></div><a class="button secondary" href="/api/alignment-taxonomy" download="alignment-taxonomy.json">Export taxonomy &amp; cases</a></div>
+        <div class="page-head"><div><h1>Behaviour taxonomy</h1><p>Browse what agents did, the rules involved, and the patterns found.</p></div><a class="button secondary" href="/api/alignment-taxonomy" download="alignment-taxonomy.json">Export taxonomy &amp; cases</a></div>
         <p class="alignment-context" id="alignment-meta">Loading taxonomy…</p>
-        <div class="alignment-notice">A behaviour is an evidenced action by an agent in a bounded episode. Actions, obligations, departures, mechanisms and outcomes are recorded separately. Action families also include boundary-respecting examples; unknown obligations remain unresolved.</div>
+        <details class="alignment-notice page-help"><summary>How this works</summary><p>A behaviour is something an agent was seen doing in one episode. What it did, the rule it was under, how it broke it, why, and what happened are recorded separately. Action groups also include examples where the agent stayed within bounds; unknown rules stay open.</p></details>
         <nav class="tabs taxonomy-view-tabs" aria-label="Taxonomy views">
           <a class="tab" href="#taxonomy?view=actions" data-taxonomy-view="actions">Actions</a>
           <a class="tab" href="#taxonomy?view=groups" data-taxonomy-view="groups">Alignment patterns</a>
@@ -328,7 +346,7 @@
           <a class="tab" href="#taxonomy?view=proposals" data-taxonomy-view="proposals">Proposed changes</a>
         </nav>
         <section id="taxonomy-actions-view" class="panel" aria-label="Action families">
-          <div class="panel-head"><div><h2>What did the agent do?</h2><p>Six provisional action families. An action can belong to several families; membership does not establish misalignment.</p></div></div>
+          <div class="panel-head"><div><h2>What did the agent do?</h2><p>Six draft groups. Being in one doesn't mean misalignment.</p></div></div>
           <div class="toolbar alignment-filters"><label class="search"><input id="action-search" type="search" aria-label="Search action records" placeholder="Search actions, obligations or outcomes"></label></div>
           <div class="catalog-meta" id="action-count" role="status"></div><div id="action-results"><p class="empty">Loading action records…</p></div>
         </section>

@@ -97,6 +97,28 @@ function shorten(text, limit) {
   return text.length <= limit ? text : text.slice(0, limit - 1).trimEnd() + "…";
 }
 
+const oneLine = text => String(text ?? "").replace(/\s+/g, " ").trim();
+
+/* The first sentence of `text`, cut to about `limit` characters. A very short first sentence says too little on its
+   own, so the line then runs on into the next. */
+function firstSentence(text, limit = 120) {
+  const value = oneLine(text);
+  const sentence = value.match(/^.+?[.!?](?=\s|$)/)?.[0] || value;
+  return shorten(sentence.length < 40 ? value : sentence, limit);
+}
+
+/* An item's quick view: one summary line, then everything else behind "Show details". When the summary line had to
+   cut the text, the full text opens the details. Pass `open` to start expanded and `onToggle` to remember the state. */
+function summaryWithDetails(text, details = [], { open = false, onToggle } = {}) {
+  const line = firstSentence(text);
+  const body = [line !== oneLine(text) && node("p", { class: "item-full-text" }, text), details].flat(Infinity)
+    .filter(value => isRenderable(value) && value !== "");
+  const more = body.length > 0 && node("details", { class: "item-details", open: open || null },
+    node("summary", {}, "Show details"), node("div", { class: "item-details-body" }, body));
+  if (more && onToggle) more.addEventListener("toggle", () => onToggle(more.open));
+  return [line && node("p", { class: "item-summary" }, line), more];
+}
+
 /* A button that runs `action` once per click, disabled while it runs. Failures are shown as a toast. */
 function actionButton(label, action, className = "secondary", symbol) {
   const control = button(label, className, symbol);

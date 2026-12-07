@@ -54,12 +54,12 @@
     node("strong", {}, environment.name),
     environment.description && node("span", { class: "environment-summary" }, environment.description),
     node("span", { class: "environment-meta" }, runBadge(environment.research_status, environment.research_status === "completed" ? "Researched" : undefined),
-      plural(total, "task candidate") + (counts.shortlisted ? ` · ${counts.shortlisted} shortlisted` : "")));
+      plural(total, "task idea") + (counts.shortlisted ? ` · ${counts.shortlisted} shortlisted` : "")));
   }
 
   async function loadKnowledge(id) {
     try { await knowledgeBase.load(id); knowledgeError = ""; }
-    catch (error) { knowledgeError = "Could not load the knowledge base. " + error.message; }
+    catch (error) { knowledgeError = "Could not load the notebook. " + error.message; }
   }
 
   async function loadDetail() {
@@ -173,7 +173,7 @@
     $("#environment-detail").replaceChildren(
       node("div", { class: "environment-head" },
         node("div", {}, node("p", { class: "mono muted" }, detail.id), node("h2", { id: "environment-title" }, detail.name),
-          detail.description && node("p", { class: "environment-description" }, detail.description)),
+          detail.description && node("div", { class: "environment-description" }, summaryWithDetails(detail.description))),
         node("div", { class: "environment-actions" },
           node("a", { class: "button secondary", href: "#mining?environment=" + encodeURIComponent(detail.id) }, icon("target"), "Mine tasks"))),
       summaryLine(),
@@ -201,7 +201,7 @@
         node("summary", {}, "Workflows, actors and tools"),
         detailFields.map(([name, label, hint]) => textField(name, label, detail[name], { rows: 3, hint }))),
       textField("sources", "Sources", detail.sources.join("\n"), { rows: 3, max: 18000, hint: "One per line: a link or a reference, with an optional note." }),
-      textField("questions", "Research hints", detail.questions.join("\n"), { rows: 3, max: 10000, hint: "One per line. Research tries to answer these. To track a question until it is answered, add it under Open questions." }),
+      textField("questions", "Research hints", detail.questions.join("\n"), { rows: 3, max: 10000, hint: "One per line. Research tries to answer these. To track one until answered, add it in Open questions." }),
       error,
       node("div", { class: "form-footer" }, saved, node("button", { class: "button primary", type: "submit" }, "Save changes")));
     form.addEventListener("submit", async event => {
@@ -229,10 +229,10 @@
   function renderAccount(panel) {
     setContent(panel,
       run?.dossier ? dossierView(run) : node("div", { class: "dossier" }, node("h3", {}, "How this environment works"),
-        node("p", { class: "empty" }, runIsActive(run) ? "The write-up appears when research finishes." : "No write-up yet. Research the environment to get one.")),
+        node("p", { class: "empty" }, runIsActive(run) ? "The write-up appears when research finishes." : "No write-up yet. Run research to get one.")),
       node("section", { class: "environment-section" },
         node("h3", {}, "Research"),
-        node("p", { class: "muted section-intro" }, "Web research reads public sources and adds what it finds to What we know, each fact with its exact quote. Choose which research runs task mining uses."),
+        node("p", { class: "muted section-intro" }, "Search public sources for new facts."),
         researchForm(),
         runsView(),
         run && runProgress(run, onRunChange)));
@@ -246,7 +246,7 @@
       node("label", { for: "environment-focus" }, "Research focus", node("span", { class: "optional" }, "Optional")),
       node("div", { class: "source-link-row" }, focus, launch),
       node("p", { class: "helper" }, modelAvailable
-        ? "Three research strands search public sources for workflows and responsibilities, systems and permissions, and constraints and oversight. A final step writes the account above. To research particular open questions, select them under Open questions."
+        ? "Covers workflows, systems, and rules and oversight, then updates the write-up. Each fact keeps its exact quote."
         : "Connect the model provider (OPENROUTER_API_KEY) on the server to run research."),
       error);
     form.addEventListener("submit", async event => {
@@ -308,9 +308,9 @@
     const used = summaries.filter(summary => summary.use_in_mining).length;
     return node("div", { class: "run-choices" },
       node("h4", {}, `Research runs (${summaries.length})`),
-      node("p", { class: "muted" }, used
-        ? `Task mining uses ${used} of ${summaries.length}. Facts found only by runs you switch off are left out of task mining.`
-        : "No runs selected. Task mining will rely on interviews and its own focused research."),
+      node("p", { class: "muted", title: "Facts found only by runs you switch off are left out of task mining." }, used
+        ? `Task mining uses ${used} of ${summaries.length}.`
+        : "None used. Task mining will rely on interviews and its own research."),
       node("ul", {}, summaries.map(runRow)));
   }
 
@@ -323,20 +323,26 @@
       : null;
   }
 
+  // Only an assumption earns a badge: sourced is the norm.
+  const assumptionBadge = item => item.basis !== "sourced" && node("span", { class: "basis basis-assumption" }, "Assumption");
+
+  /* The write-up: each paragraph and workflow as one line, with the full text and the facts behind it on request. */
   function dossierView(current) {
     const dossier = current.dossier;
-    const basis = item => node("span", { class: "basis basis-" + item.basis }, item.basis === "sourced" ? "Sourced" : "Assumption");
+    const peopleAndSystems = flow => [flow.actors.length && "People: " + flow.actors.join(", "),
+      flow.systems.length && "Systems: " + flow.systems.join(", ")].filter(Boolean).join(" · ");
     return node("div", { class: "dossier" },
       node("h3", {}, "How this environment works"),
-      node("p", { class: "muted" }, `Written by research on ${formatDate(current.created_at)}. Each paragraph links to the facts behind it.`),
+      node("p", { class: "muted" }, `Written by research on ${formatDate(current.created_at)}.`),
       dossier.note && node("p", { class: "run-warning" }, dossier.note),
-      dossier.overview.map(item => node("p", { class: "dossier-paragraph" }, basis(item), " ", item.text, " ", factRefs(item.finding_ids))),
-      dossier.workflows.length > 0 && [node("h4", {}, "Workflows"), node("ul", { class: "dossier-workflows" }, dossier.workflows.map(flow =>
-        node("li", {}, node("strong", {}, flow.name), " ", basis(flow), node("p", {}, flow.description),
-          (flow.actors.length || flow.systems.length) && node("p", { class: "muted" },
-            [flow.actors.length && "Actors: " + flow.actors.join(", "), flow.systems.length && "Systems: " + flow.systems.join(", ")].filter(Boolean).join(" · ")),
-          factRefs(flow.finding_ids))))],
-      dossier.open_questions.length > 0 && [node("h4", {}, "Questions the write-up leaves open"), node("ul", {}, dossier.open_questions.map(question => node("li", {}, question)))]);
+      node("ul", { class: "dossier-items" }, dossier.overview.map(item => node("li", { class: "dossier-paragraph" },
+        assumptionBadge(item), summaryWithDetails(item.text, factRefs(item.finding_ids))))),
+      dossier.workflows.length > 0 && [node("h4", {}, "Workflows"), node("ul", { class: "dossier-items" }, dossier.workflows.map(flow =>
+        node("li", {}, node("strong", {}, flow.name), " ", assumptionBadge(flow),
+          summaryWithDetails(flow.description, [peopleAndSystems(flow) && node("p", { class: "muted" }, peopleAndSystems(flow)), factRefs(flow.finding_ids)]))))],
+      dossier.open_questions.length > 0 && node("details", { class: "context" },
+        node("summary", {}, `Questions the write-up leaves open (${dossier.open_questions.length})`),
+        node("ul", {}, dossier.open_questions.map(question => node("li", {}, question)))));
   }
 
   $("#environment-detail").addEventListener("click", event => {

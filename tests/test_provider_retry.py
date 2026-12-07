@@ -104,6 +104,13 @@ class ProviderRetryTest(unittest.TestCase):
                 self.assertEqual(urlopen.call_count, 1)
         self.assertEqual(self.clock.sleeps, [])
 
+    def test_rejected_request_reports_the_providers_reason(self):
+        body = io.BytesIO(json.dumps({"error": {"message": "The compiled grammar is too large."}}).encode())
+        self.provider(urllib.error.HTTPError(client.RESPONSES, 400, "Bad Request", {}, body))
+        with self.assertRaises(ResearchError) as raised:
+            self.request()
+        self.assertEqual(str(raised.exception), "OpenRouter returned HTTP 400: The compiled grammar is too large.")
+
     def test_retries_stop_when_the_deadline_leaves_no_time_for_another_attempt(self):
         urlopen = self.provider(*[http_error(500)] * client.MAX_ATTEMPTS)
         with self.assertRaises(client.TransientProviderError):

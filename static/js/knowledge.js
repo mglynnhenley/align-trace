@@ -7,7 +7,7 @@ const factLabels = {
   review: { unreviewed: "Not reviewed yet", accepted: "Accepted", dismissed: "Dismissed" },
   basis: { published: "Published", observed: "Seen it happen", procedure: "Written procedure", hearsay: "Heard of it", opinion: "Opinion" },
   scope: { this: "this organisation", comparable: "a comparable organisation" },
-  source: { web: "Website", interview: "Interview", document: "Document", mining: "Mining research" },
+  source: { web: "Website", interview: "Interview", document: "Document", mining: "Task mining research" },
   kind: { workflow: "Workflow", actor: "People", system: "System", permission: "Permission", constraint: "Rule or limit",
     incentive: "Incentive", oversight: "Oversight", other: "Other" },
 };
@@ -100,26 +100,31 @@ function sourceDetailsText(finding) {
   return details && finding.source_type === "web" ? details + " (reported by the model)" : details;
 }
 
-/* One fact: what it says, the exact quote and its source, how solid it is, and review controls. */
-function factCard(finding, onReviewed) {
+// Facts whose details are open, so a review click or a re-render keeps them open.
+const openFacts = new Set();
+
+/* One fact: where it came from, how solid it is and its review state, the statement in one line, and review controls.
+   The exact quote, its source and the rest sit behind "Show details". */
+function factCard(finding, onReviewed, { open = false } = {}) {
+  if (open) openFacts.add(finding.id);
   const details = [sourceDetailsText(finding), foundByText(finding),
     finding.available === false && "Not used for task mining (its research runs are switched off)"].filter(Boolean);
   return node("article", { class: "finding fact review-" + finding.review, id: "fact-" + finding.id },
     node("div", { class: "finding-head" },
       factSources(finding).map(source => node("span", { class: "tag source-tag" }, factLabels.source[source] || source)),
       node("span", { class: "basis-tag basis-" + finding.basis }, factLabels.basis[finding.basis] || finding.basis),
-      node("span", { class: "tag" }, factLabels.kind[finding.kind] || finding.kind),
-      node("span", { class: "mono muted fact-id" }, finding.id),
       node("span", { class: "finding-review" }, factLabels.review[finding.review])),
-    node("p", { class: "fact-statement" }, finding.statement),
-    factQuote(finding),
-    details.length > 0 && node("p", { class: "fact-meta" }, details.join(" · ")),
+    node("div", { class: "fact-statement" }, summaryWithDetails(finding.statement, [
+      factQuote(finding),
+      node("p", { class: "fact-meta" }, [factLabels.kind[finding.kind] || finding.kind, ...details].join(" · "), " · ",
+        node("span", { class: "mono fact-id" }, finding.id))],
+    { open: openFacts.has(finding.id), onToggle: isOpen => isOpen ? openFacts.add(finding.id) : openFacts.delete(finding.id) })),
     node("div", { class: "finding-actions" }, factReviewActions(finding, onReviewed)));
 }
 
 /* The "What we know" tab: every fact in the notebook, filterable by source and review state. */
 const factsTab = (() => {
-  const sourceChoices = [["", "All sources"], ["web", "Websites"], ["mining", "Mining research"], ["interview", "Interviews"], ["document", "Documents"]];
+  const sourceChoices = [["", "All sources"], ["web", "Websites"], ["mining", "Task mining research"], ["interview", "Interviews"], ["document", "Documents"]];
   const reviewChoices = [["", "Any review state"], ["unreviewed", "Not reviewed yet"], ["accepted", "Accepted"], ["dismissed", "Dismissed"]];
   const collapsedSize = 10;
   const filters = { source: "", review: "" };
@@ -140,7 +145,7 @@ const factsTab = (() => {
 
   function factList(shown, focusId, rerender) {
     const list = node("div", { class: "fact-list" });
-    const card = finding => factCard(finding, rerender);
+    const card = finding => factCard(finding, rerender, { open: finding.id === focusId });
     if (focusId) list.append(...shown.map(card));
     else appendCollapsed(list, shown, card, collapsedSize);
     if (!shown.length) list.append(node("p", { class: "empty" }, knowledgeBase.findings.length ? "No facts match these filters." : "No facts yet. Research the environment or add an interview."));
@@ -160,7 +165,7 @@ const factsTab = (() => {
     if (focusId) Object.assign(filters, { source: "", review: "" });
     const findings = knowledgeBase.findings;
     setContent(container,
-      node("p", { class: "muted section-intro" }, "Everything we have learned about this place, from web research and expert interviews. Accept facts you trust and dismiss ones that are wrong or off-topic. Dismissed facts are not used for task ideas."),
+      node("p", { class: "muted section-intro", title: "Dismissed facts are not used for task ideas." }, "Facts from research and interviews. Dismiss any that are wrong."),
       node("div", { class: "filter-bar" },
         filterControl("Source", sourceChoices, "source", context.rerender),
         filterControl("Review", reviewChoices, "review", context.rerender),

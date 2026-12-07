@@ -10,7 +10,7 @@ import json
 import re
 
 from .client import request_response
-from .environment_research import FINDING_KINDS, MAX_QUOTE, clean_text, compact
+from .environment_research import FINDING_KINDS, MAX_QUOTE, PLAIN_LANGUAGE, clean_text, compact
 from .errors import ResearchError
 from .schemas import TEXT, array_schema, json_schema_format, object_schema, output_json
 
@@ -50,6 +50,8 @@ with the question_id, the finding's local_id and a resolution: supports (the fin
 question, or confirms the claim it quotes), contradicts (it shows that claim is wrong), partly (it
 answers part of the question) or cannot_say (the expert addressed it but could not answer). A
 person checks every suggestion; suggest none rather than stretch a finding to fit.
+""" + PLAIN_LANGUAGE + """
+Word limits: statement at most 25 words, one claim.
 """
 
 SCHEMA = object_schema(

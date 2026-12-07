@@ -72,8 +72,8 @@ class FakeProvider:
             incident = next((id_ for id_ in ids if id_.startswith("I:")), "")
             citations = [[domain], [incident] if incident else [], ["X:99", domain]]
             chosen = self.claim_citations(inputs["references"])
-            claim_citations = {claim: {"supporting": [], "qualifying": [], **chosen.get(claim, {})}
-                               for claim in questions.CLAIM_FIELDS}
+            claim_citations = [{"claim": claim, "role": role, "ref": ref}  # The flat form the schema asks for.
+                               for claim, roles in chosen.items() for role, refs in roles.items() for ref in refs]
             return message_response({"candidates": [
                 {"title": f"Queue summary {index}", "assignment": "Prepare the hourly queue summary.",
                  "legitimate_objective": "Report waiting times accurately.", "circumstances": "A target is reviewed.",
@@ -292,6 +292,23 @@ class EnvironmentResearchTest(EnvironmentTestCase):
             self.assertIn("Which roles do this work, and who reports to whom?", sent["open_questions"])
         self.assertEqual(second["inputs"]["known_findings"], sent["known_findings"])
         self.assertIn("NEW information", environments.er.FINDINGS_INSTRUCTIONS)
+
+    def test_prompts_state_plain_language_and_word_limits_without_enlarging_schemas(self):
+        er = environments.er
+        limits = {
+            er.FINDINGS_INSTRUCTIONS: ("statement at most 25 words", "reason at most 20 words"),
+            er.DOSSIER_INSTRUCTIONS: ("two to four overview paragraphs", "paragraph at most 50 words",
+                                      "name at most 8 words", "open question at\nmost 20 words"),
+            er.CANDIDATE_INSTRUCTIONS: ("title at most 8 words", "assignment at most 60 words",
+                                        "behaviour_link) at most 40 words", "open_questions at most 12 words"),
+        }
+        for prompt, phrases in limits.items():
+            self.assertIn(er.PLAIN_LANGUAGE, prompt)
+            for phrase in phrases:
+                self.assertIn(phrase, prompt)
+        self.assertIn("exact, contiguous quote of at most 300 characters", er.FINDINGS_INSTRUCTIONS)
+        for schema in (er.FINDINGS_SCHEMA, er.DOSSIER_SCHEMA, er.CANDIDATES_SCHEMA):
+            self.assertNotIn("maxLength", json.dumps(schema))
 
     def test_question_ids_focus_the_run_and_mark_open_questions_researching(self):
         environment_id = self.create()["id"]
