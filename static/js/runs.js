@@ -19,18 +19,19 @@ function runBadge(status, label = runStatusNames[status] || status) {
 function stepSummary(step) {
   if (step.status !== "done") return null;
   if (step.kind === "strand") {
-    const found = `${step.findings.length} finding${step.findings.length === 1 ? "" : "s"} from ${step.sources.length} source${step.sources.length === 1 ? "" : "s"}`;
-    return found + (step.rejected_findings ? ` · ${step.rejected_findings} discarded because the quote was not in the source` : "");
+    const found = `${plural(step.findings.length, "fact")} from ${plural(step.sources.length, "source")}`;
+    return found + (step.rejected_findings ? ` · ${step.rejected_findings} dropped: quote not found in the source` : "");
   }
-  if (step.kind === "dossier") return step.dossier?.note || "Account written from the findings.";
+  if (step.kind === "dossier") return step.dossier?.note || "Write-up made from the facts.";
   if (step.kind === "generate") {
-    const made = `${step.candidate_ids.length} candidate${step.candidate_ids.length === 1 ? "" : "s"} saved`;
-    return made + (step.dropped_candidates ? ` · ${step.dropped_candidates} incomplete or duplicate discarded` : "");
+    const made = `${plural(step.candidate_ids.length, "task idea")} saved`;
+    return made + (step.dropped_candidates ? ` · ${step.dropped_candidates} incomplete or duplicate dropped` : "");
   }
   return null;
 }
 
-/* Renders a run's status and steps with cancel and retry controls. onChange receives the updated run. */
+/* Renders a run's status and steps with cancel and retry controls. onChange receives the updated run.
+   A run that finished cleanly keeps its steps behind a toggle. */
 function runProgress(run, onChange) {
   const error = node("p", { class: "form-error", role: "alert", hidden: true });
   const actions = node("div", { class: "run-actions" });
@@ -50,16 +51,19 @@ function runProgress(run, onChange) {
     actions.append(retry, node("span", { class: "muted" }, "Completed steps keep their results."));
   }
   const stale = run.current_environment_revision && run.current_environment_revision !== run.environment_revision;
+  const basedOn = `Based on version ${run.environment_revision} of the environment.`;
+  const steps = node("ol", { class: "run-steps" }, run.steps.map(step => node("li", { class: "step-" + step.status },
+    node("span", { class: "step-state" }, stepStatusNames[step.status] || step.status),
+    node("div", {}, node("strong", {}, step.title),
+      step.error && node("p", { class: "step-error" }, step.error),
+      stepSummary(step) && node("p", { class: "muted" }, stepSummary(step))))));
   return node("div", { class: "run-progress" },
-    node("div", { class: "run-head" }, runBadge(run.status),
-      node("span", { class: "muted" }, `${formatDate(run.created_at)} · based on environment revision ${run.environment_revision}`)),
-    stale && node("p", { class: "run-warning" }, `The environment has changed since this run started (now revision ${run.current_environment_revision}). Its results describe the earlier revision.`),
+    node("div", { class: "run-head" }, runBadge(run.status), node("span", { class: "muted" }, formatDate(run.created_at))),
+    stale && node("p", { class: "run-warning" }, `The environment has changed since this run (now version ${run.current_environment_revision}).`),
     run.error && node("p", { class: "form-error" }, run.error),
-    node("ol", { class: "run-steps" }, run.steps.map(step => node("li", { class: "step-" + step.status },
-      node("span", { class: "step-state" }, stepStatusNames[step.status] || step.status),
-      node("div", {}, node("strong", {}, step.title),
-        step.error && node("p", { class: "step-error" }, step.error),
-        stepSummary(step) && node("p", { class: "muted" }, stepSummary(step)))))),
+    run.status === "completed"
+      ? node("details", { class: "item-details" }, node("summary", {}, `Show ${plural(run.steps.length, "step")}`), node("div", { class: "item-details-body" }, node("p", { class: "muted" }, basedOn), steps))
+      : [node("p", { class: "muted run-basis" }, basedOn), steps],
     actions, error);
 }
 

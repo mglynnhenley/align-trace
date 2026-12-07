@@ -3,6 +3,7 @@
 from routes import (
     conditions,
     drafts,
+    enhancements,
     environments,
     exports,
     ideation,
@@ -26,4 +27,5 @@ BLUEPRINTS = (
     environments.blueprint,
     knowledge.blueprint,
     interviews.blueprint,
+    enhancements.blueprint,
 )

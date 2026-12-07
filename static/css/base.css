@@ -94,6 +94,17 @@ input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
 .context { margin-top: 16px; }
 .context summary { width: fit-content; color: var(--accent); cursor: pointer; font-size: 12px; font-weight: 600; }
 .context label { margin-top: 10px; }
+/* A page's longer explanation, collapsed under its one-line intro. */
+.page-help { margin-top: 6px; max-width: 68ch; }
+.page-help > summary, .item-details > summary { width: fit-content; color: var(--accent); cursor: pointer; font-size: 13px; font-weight: 600; }
+.page-head .page-help p { margin-top: 6px; font-size: 14px; }
+/* An item's one summary line, with the rest behind "Show details". */
+.item-summary { margin-top: 4px; max-width: 85ch; color: var(--text-muted); font-size: 14px; }
+.item-details { margin-top: 6px; }
+.item-details > summary { font-size: 12px; }
+.item-details-body { display: grid; gap: 8px; margin-top: 8px; max-width: 100ch; font-size: 14px; }
+.item-details-body > * { margin-top: 0; }
+.item-full-text { max-width: 85ch; }
 .form-footer { margin: 17px -21px 0; padding: 14px 21px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 9px; font-size: 12px; }
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 7px 12px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--text); white-space: nowrap; font-size: 13px; font-weight: 700; }
 .button svg { width: 15px; height: 15px; }

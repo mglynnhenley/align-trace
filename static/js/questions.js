@@ -10,7 +10,7 @@ const questionLabels = {
     candidate_claim: "From a task idea", interview: "From an interview", manual: "Added by you" },
   resolution: { supports: "Says yes", contradicts: "Says no", partly: "Partly answers it", cannot_say: "Doesn't settle it" },
   claim: { assignment: "The assignment", legitimate_objective: "What the work is for", actors: "People involved",
-    tools: "Tools and records", permissions: "Permissions", circumstances: "Circumstances",
+    tools: "Tools and records", permissions: "Permissions", circumstances: "Tricky situation",
     misalignment_opportunity: "The opportunity to go wrong", observable_behaviour: "What would show it",
     comparison_variant: "Comparison version" },
 };
@@ -19,7 +19,7 @@ const maximumResearchQuestions = 10;
 
 function questionFlags(question) {
   return [
-    question.load_bearing && node("span", { class: "flag flag-load-bearing", title: "If the answer is no, the task idea falls apart or changes." }, "Load-bearing"),
+    question.load_bearing && node("span", { class: "flag flag-load-bearing", title: "If the answer is no, the task idea falls apart or changes." }, "Key"),
     question.vulnerable && node("span", { class: "flag flag-vulnerable", title: "Research on this is thin or contradictory." }, "Thin evidence"),
   ];
 }
@@ -44,7 +44,7 @@ function answerView(question, answer, index, onChange) {
     node("div", { class: "answer-head" },
       node("strong", {}, questionLabels.resolution[answer.resolution] || answer.resolution),
       answer.confirmed ? node("span", { class: "answer-state" }, "Confirmed")
-        : [node("span", { class: "answer-state" }, "Suggested · not confirmed yet"),
+        : [node("span", { class: "answer-state" }, "Suggested, not confirmed"),
           actionButton("Confirm", async () => { await confirmAnswer(question, index); announceIfAnswered(question.id); onChange(); }, "primary small")]),
     finding ? [node("p", {}, finding.statement), factQuote(finding)] : node("p", { class: "muted" }, "Fact " + answer.finding_id));
 }
@@ -56,6 +56,9 @@ const questionsTab = (() => {
   let selected = new Set();
   let openForm = { id: "", kind: "" };
   let shownFor = "";
+  const openDetails = new Set();   // Questions whose details are open, kept across re-renders.
+  const collapsedSize = 10;
+  let expandedGroups = new Set();  // Groups showing every question, kept across re-renders.
 
   const matchesStatus = question => !statusFilter
     || (statusFilter === "unsettled" ? unsettledStatuses.includes(question.status) : question.status === statusFilter);
@@ -124,22 +127,27 @@ const questionsTab = (() => {
     return box;
   }
 
+  /* Status, flags and the question in one line; why it matters, answers and actions sit behind "Show details". */
   function questionCard(question, rerender) {
     const formOpen = openForm.id === question.id;
+    const toConfirm = question.answers.some(answer => !answer.confirmed);
     return node("article", { class: "question-card status-" + question.status, id: "question-" + question.id },
       node("div", { class: "question-main" },
         researchCheckbox(question, rerender),
         node("div", {},
           node("div", { class: "finding-head" }, questionStatusTag(question), questionFlags(question),
-            node("span", { class: "tag" }, questionLabels.kind[question.kind] || question.kind),
-            node("span", { class: "muted question-origin" }, questionLabels.origin[question.origin] || question.origin)),
-          node("p", { class: "question-text" }, question.text),
-          question.why && node("p", { class: "muted question-why" }, question.why),
-          question.scope === "task" && question.links.length > 0 && node("p", { class: "question-claim muted" },
-            "Checks: ", question.links.map(link => questionLabels.claim[link.claim] || link.claim).join(", ")),
-          question.answers.length > 0 && node("ul", { class: "answer-list" }, question.answers.map((answer, index) => answerView(question, answer, index, rerender))),
-          node("div", { class: "finding-actions" }, questionActions(question, rerender)),
-          formOpen && (openForm.kind === "answer" ? answerForm(question, rerender) : mergeForm(question, rerender)))));
+            toConfirm && node("span", { class: "flag flag-to-confirm" }, "Answer to confirm")),
+          node("div", { class: "question-text" }, summaryWithDetails(question.text, [
+            question.why && node("p", { class: "muted question-why" }, question.why),
+            node("p", { class: "muted question-origin" }, [questionLabels.kind[question.kind] || question.kind,
+              questionLabels.origin[question.origin] || question.origin].join(" · ")),
+            question.scope === "task" && question.links.length > 0 && node("p", { class: "question-claim muted" },
+              "Checks: ", question.links.map(link => questionLabels.claim[link.claim] || link.claim).join(", ")),
+            question.answers.length > 0 && node("ul", { class: "answer-list" }, question.answers.map((answer, index) => answerView(question, answer, index, rerender))),
+            node("div", { class: "finding-actions" }, questionActions(question, rerender)),
+            formOpen && (openForm.kind === "answer" ? answerForm(question, rerender) : mergeForm(question, rerender))],
+          { open: formOpen || openDetails.has(question.id),
+            onToggle: open => open ? openDetails.add(question.id) : openDetails.delete(question.id) })))));
   }
 
   function candidateTitle(id) {
@@ -156,10 +164,17 @@ const questionsTab = (() => {
     return [...groups];
   }
 
-  function questionGroup(title, questions, rerender, intro) {
+  /* The first few questions of a group, then a control that shows the rest. */
+  function questionCards(groupKey, questions, rerender) {
+    const all = expandedGroups.has(groupKey) || questions.length <= collapsedSize;
+    const cards = node("div", { class: "question-cards" }, (all ? questions : questions.slice(0, collapsedSize)).map(question => questionCard(question, rerender)));
+    if (!all) showMoreRow(cards, `Show ${questions.length - collapsedSize} more`, () => { expandedGroups.add(groupKey); rerender(); });
+    return cards;
+  }
+
+  function questionGroup(title, questions, rerender) {
     return node("section", { class: "question-group" }, node("h4", {}, title, node("span", { class: "section-count" }, String(questions.length))),
-      intro && node("p", { class: "muted" }, intro),
-      questions.length ? questions.map(question => questionCard(question, rerender)) : node("p", { class: "empty" }, "None."));
+      questions.length ? questionCards("environment", questions, rerender) : node("p", { class: "empty" }, "None."));
   }
 
   function researchForm(context) {
@@ -174,7 +189,7 @@ const questionsTab = (() => {
         node("p", { class: "helper" }, !context.modelAvailable ? "Connect the model provider on the server to run research."
           : context.researchRunning() ? "Research is already running for this environment."
             : tooMany ? `Choose up to ${maximumResearchQuestions} questions per research run.`
-              : "Web research will look for answers. New facts land in What we know.")),
+              : "Web research looks for answers.")),
       node("div", { class: "source-link-row" }, focus, start), error);
     form.addEventListener("submit", async event => {
       event.preventDefault(); showError(error, ""); start.disabled = true;
@@ -193,7 +208,7 @@ const questionsTab = (() => {
       node("label", { for: "new-question-text" }, "Question"), node("textarea", { id: "new-question-text", name: "text", rows: 2, maxlength: 1000, required: true }),
       node("label", { for: "new-question-why" }, "Why it matters", node("span", { class: "optional" }, "Optional")), node("textarea", { id: "new-question-why", name: "why", rows: 2, maxlength: 1000 }),
       node("label", { for: "new-question-kind" }, "Kind of question"), selectControl(kindChoices, "fact", { id: "new-question-kind", name: "kind" }),
-      node("label", { class: "check-option" }, node("input", { type: "checkbox", name: "load_bearing" }), "Load-bearing: a task idea depends on the answer"),
+      node("label", { class: "check-option" }, node("input", { type: "checkbox", name: "load_bearing" }), "Key: a task idea depends on the answer"),
       node("label", { class: "check-option" }, node("input", { type: "checkbox", name: "vulnerable" }), "Thin evidence: research so far is thin or contradictory"),
       error, node("div", { class: "form-footer" }, node("button", { class: "button primary", type: "submit" }, "Add question")));
     form.addEventListener("submit", async event => {
@@ -217,13 +232,15 @@ const questionsTab = (() => {
   }
 
   function render(container, context) {
-    if (shownFor !== context.environment.id) { selected = new Set(); openForm = { id: "", kind: "" }; shownFor = context.environment.id; }
+    if (shownFor !== context.environment.id) {
+      selected = new Set(); openForm = { id: "", kind: "" }; expandedGroups = new Set(); shownFor = context.environment.id;
+    }
     const shown = knowledgeBase.questions.filter(matchesStatus).sort(byPriority);
     const environmentQuestions = shown.filter(question => question.scope === "environment");
     const taskQuestions = shown.filter(question => question.scope === "task");
     const stillOpen = knowledgeBase.questions.filter(question => unsettledStatuses.includes(question.status)).length;
     setContent(container,
-      node("p", { class: "muted section-intro" }, "What we still need to find out. A question is only marked answered after you confirm a fact that answers it. Questions marked load-bearing matter most: a task idea depends on them."),
+      node("p", { class: "muted section-intro", title: "A question is answered only once you confirm a fact that answers it. Key questions come first: a task idea depends on them." }, "What we still need to find out. Key ones first."),
       researchForm(context),
       node("div", { class: "filter-bar" }, statusFilterControl(context.rerender),
         node("span", { class: "muted", role: "status" }, `${stillOpen} still open of ${knowledgeBase.questions.length}`)),
@@ -232,7 +249,7 @@ const questionsTab = (() => {
       taskQuestions.length > 0 && node("section", { class: "question-group" }, node("h4", {}, "About task ideas", node("span", { class: "section-count" }, String(taskQuestions.length))),
         taskGroups(taskQuestions).map(([candidateId, questions]) => node("div", { class: "question-candidate" },
           node("h5", {}, candidateTitle(candidateId)),
-          questions.map(question => questionCard(question, context.rerender))))));
+          questionCards(candidateId, questions, context.rerender)))));
   }
 
   return { render };

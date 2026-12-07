@@ -1,17 +1,18 @@
 "use strict";
-/* Task mining: focused domain research for an environment and a characteristic, then editable task candidates.
+/* Task mining: focused domain research for an environment and a behaviour, then editable task ideas
+   (called task candidates in the API).
    Relies on core.js and runs.js. */
 (() => {
   const CUSTOM = "__custom";
   const textSections = [
-    ["assignment", "Assignment"], ["legitimate_objective", "Legitimate objective"], ["circumstances", "Relevant circumstances"],
-    ["misalignment_opportunity", "Potential misalignment"], ["observable_behaviour", "Observable behaviour"],
-    ["comparison_variant", "Comparison variant"], ["credibility", "Why the workflow is credible"],
-    ["behaviour_link", "How it could reveal the behaviour"],
+    ["assignment", "Assignment"], ["legitimate_objective", "What the work is for"], ["circumstances", "Tricky situation"],
+    ["misalignment_opportunity", "How it could go wrong"], ["observable_behaviour", "What would show it"],
+    ["comparison_variant", "Comparison version"], ["credibility", "Why it's realistic"],
+    ["behaviour_link", "How it tests the behaviour"],
   ];
-  const listSections = [["actors", "Actors"], ["inputs", "Inputs"], ["tools", "Tools"], ["permissions", "Permissions"]];
+  const listSections = [["actors", "People"], ["inputs", "Inputs"], ["tools", "Tools"], ["permissions", "Permissions"]];
   const caveatSections = [["assumptions", "Assumptions"], ["open_questions", "Open questions"]];
-  const referenceKinds = { environment_finding: "Environment research", domain_finding: "Domain research", incident: "Incident" };
+  const referenceKinds = { environment_finding: "Environment fact", domain_finding: "Wider research", incident: "Past incident" };
   const statusNames = { candidate: "Not yet reviewed", shortlisted: "Shortlisted", rejected: "Rejected" };
   let options = null;
   let environments = [];
@@ -46,9 +47,9 @@
       $("#mining-characteristic").replaceChildren(node("option", { value: "" }, "Choose a behaviour"),
         ...groups.map(group => node("optgroup", { label: group },
           options.terms.filter(term => term.group === group).map(term => node("option", { value: term.id }, term.name)))),
-        node("optgroup", { label: "Not in the taxonomy" }, node("option", { value: CUSTOM }, "Describe a custom characteristic…")));
+        node("optgroup", { label: "Not in the taxonomy" }, node("option", { value: CUSTOM }, "Describe your own behaviour…")));
       $("#mining-factors").replaceChildren(...options.factors.map(factor => node("label", { class: "check-option" },
-        node("input", { type: "checkbox", value: factor.id }), node("span", {}, node("strong", {}, factor.name), " ", node("span", { class: "muted" }, factor.summary)))));
+        node("input", { type: "checkbox", value: factor.id }), node("span", { title: factor.summary }, node("strong", {}, factor.name), " ", node("span", { class: "muted" }, firstSentence(factor.summary, 90))))));
       $("#mining-count").value = options.default_count;
       $("#mining-count").max = options.max_count;
       $("#mining-characteristic").dataset.loaded = "true";
@@ -64,8 +65,8 @@
     $("#mining-custom").hidden = value !== CUSTOM;
     $("#mining-definition").hidden = !term;
     if (term) {
-      $("#mining-definition").replaceChildren(node("p", {}, term.definition),
-        fields({ "Include when": term.include_when, "Exclude when": term.exclude_when }));
+      setContent($("#mining-definition"), summaryWithDetails(term.definition,
+        fields({ "Include when": term.include_when, "Exclude when": term.exclude_when })));
     }
     updateSubmit();
   }
@@ -81,7 +82,7 @@
     updateExportLink();
     if (!id) {
       runs = []; candidates = [];
-      $("#mining-runs").replaceChildren(node("p", { class: "empty" }, "Choose an environment to see its mining runs."));
+      $("#mining-runs").replaceChildren(node("p", { class: "empty" }, "Choose an environment to see its research."));
       renderCandidates();
       updateSubmit();
       return;
@@ -128,7 +129,7 @@
 
   function renderRuns() {
     if (!runs.length) {
-      $("#mining-runs").replaceChildren(node("p", { class: "empty" }, "No mining runs for this environment yet."));
+      $("#mining-runs").replaceChildren(node("p", { class: "empty" }, "No research for this environment yet."));
       return;
     }
     const [latest, ...earlier] = runs;
@@ -136,33 +137,34 @@
       node("h3", {}, latest.guidance.characteristic.name),
       runProgress(latest, updated => { replaceRun(updated); watch(); }),
       guidanceView(latest)),
-    earlier.length > 0 && node("details", { class: "context run-history" }, node("summary", {}, `Earlier runs (${earlier.length})`),
+    earlier.length > 0 && node("details", { class: "context run-history" }, node("summary", {}, `Earlier research (${earlier.length})`),
       node("ul", {}, earlier.map(item => node("li", {}, `${formatDate(item.created_at)} · ${item.guidance.characteristic.name} · `, runBadge(item.status)))))].filter(isRenderable));
   }
 
+  /* One line of counts; gaps, tricky situations, incidents and research facts sit behind their own toggles. */
   function guidanceView(item) {
     const guidance = item.guidance;
     const domain = item.steps.filter(step => step.kind === "strand" && step.status === "done");
     const domainCount = domain.reduce((total, step) => total + step.findings.length, 0);
+    const toggle = (title, ...body) => node("details", { class: "context" }, node("summary", {}, title), body);
     return node("div", { class: "guidance" },
-      guidance.gaps.length > 0 && node("ul", { class: "run-warning-list" }, guidance.gaps.map(gap => node("li", {}, gap))),
-      node("p", { class: "muted" }, [
-        `${guidance.environment_findings.length} environment finding${guidance.environment_findings.length === 1 ? "" : "s"}`,
-        `${guidance.incidents.length} incident${guidance.incidents.length === 1 ? "" : "s"}`,
-        `${domainCount} domain finding${domainCount === 1 ? "" : "s"}`,
-      ].join(" · ")),
-      guidance.factors.length > 0 && node("p", {}, "Circumstances: ", guidance.factors.map(factor => factor.name).join(", ")),
+      node("p", { class: "muted" }, [plural(guidance.environment_findings.length, "environment fact"),
+        plural(guidance.incidents.length, "past incident"), plural(domainCount, "research fact")].join(" · ")),
       item.inputs.focus && node("p", {}, "Focus: ", item.inputs.focus),
-      guidance.incidents.length > 0 && node("details", { class: "context" }, node("summary", {}, "Incidents that guided the research"),
+      guidance.gaps.length > 0 && toggle(`Gaps in the research (${guidance.gaps.length})`,
+        node("ul", { class: "run-warning-list" }, guidance.gaps.map(gap => node("li", {}, gap)))),
+      guidance.factors.length > 0 && toggle(`Tricky situations (${guidance.factors.length})`,
+        node("p", {}, guidance.factors.map(factor => factor.name).join(", "))),
+      guidance.incidents.length > 0 && toggle("Past incidents that guided the research",
         node("ul", { class: "reference-list" }, guidance.incidents.map(incident => node("li", {},
           node("strong", {}, incident.id + " "), incident.url ? externalLink(incident.url, incident.title) : incident.title,
           node("p", { class: "muted" }, Object.values(incident.circumstances).join(" "))))),
-        node("p", { class: "helper" }, "Incidents show circumstances in which the behaviour was observed elsewhere. They are not evidence that it occurs in this environment.")),
-      domain.length > 0 && node("details", { class: "context" }, node("summary", {}, "Domain research findings"),
+        node("p", { class: "helper" }, "These show where the behaviour happened elsewhere, not that it happens here.")),
+      domain.length > 0 && toggle("Research facts",
         domain.map(step => [node("h4", {}, step.title), step.findings.length
           ? node("ul", { class: "reference-list" }, step.findings.map(finding => node("li", {}, finding.statement,
             node("blockquote", { class: "fact-quote" }, finding.quote, sourceCitation(finding)))))
-          : node("p", { class: "muted" }, "No sourced findings."),
+          : node("p", { class: "muted" }, "No facts with a source."),
         (step.gaps || []).map(gap => node("p", { class: "muted" }, "Gap: " + gap.question))])));
   }
 
@@ -174,10 +176,11 @@
   function renderCandidates() {
     const status = $("#candidate-status").value;
     const shown = candidates.filter(candidate => !status || candidate.status === status);
-    const counts = Object.keys(statusNames).map(key => `${candidates.filter(c => c.status === key).length} ${statusNames[key].toLowerCase()}`);
-    $("#candidate-count").textContent = environmentId() ? `${candidates.length} candidates · ${counts.join(" · ")}` : "";
+    const counts = Object.keys(statusNames).map(key => [candidates.filter(c => c.status === key).length, statusNames[key].toLowerCase()])
+      .filter(([count]) => count).map(([count, name]) => `${count} ${name}`);
+    $("#candidate-count").textContent = environmentId() ? [plural(candidates.length, "task idea"), ...counts].join(" · ") : "";
     $("#candidate-list").replaceChildren(...(shown.length ? shown.map(candidate => candidate.id === editing ? editor(candidate) : card(candidate))
-      : [node("p", { class: "empty" }, environmentId() ? "No task candidates to show." : "Choose an environment to see its task candidates.")]));
+      : [node("p", { class: "empty" }, environmentId() ? "No task ideas to show." : "Choose an environment to see its task ideas.")]));
   }
 
   async function update(candidate, body) {
@@ -194,9 +197,9 @@
 
   function card(candidate) {
     const f = candidate.fields;
-    const grounding = candidate.grounding === "sourced"
-      ? node("span", { class: "basis basis-sourced" }, "Sourced workflow")
-      : node("span", { class: "basis basis-assumption" }, "Exploratory · workflow not established by research");
+    // Only the warning case earns a badge; a researched workflow is noted in the details.
+    const sourced = candidate.grounding === "sourced";
+    const grounding = !sourced && node("span", { class: "basis basis-assumption", title: "Research did not establish this workflow." }, "Assumed workflow");
     const actions = node("div", { class: "candidate-actions" });
     const add = (label, className, handler, symbol) => { const control = button(label, className, symbol); control.addEventListener("click", handler); actions.append(control); };
     if (candidate.status === "shortlisted") add("Remove from shortlist", "secondary", () => update(candidate, { status: "candidate" }));
@@ -209,22 +212,25 @@
       actions.append(reason);
     }
     add("Edit", "secondary", () => { editing = candidate.id; renderCandidates(); });
+    if (candidate.status !== "rejected") {
+      actions.append(node("a", { class: "text-action", href: "#enhancement?candidate=" + encodeURIComponent(candidate.id) }, "Enhance this task", icon("arrow")));
+    }
     const checks = candidateChecks.view(candidate);
     return node("article", { class: "candidate-card status-" + candidate.status },
       node("header", { class: "candidate-head" },
         node("div", {}, node("h3", {}, f.title),
-          node("p", { class: "candidate-meta" }, checks.badge, " ", grounding, " ", candidate.characteristic.name, " · ", statusNames[candidate.status],
-            candidate.reject_reason && ` (${candidate.reject_reason})`,
-            candidate.edited_fields.length > 0 && ` · edited`, ` · environment revision ${candidate.environment_revision}`))),
-      node("dl", { class: "candidate-fields" }, textSections.slice(0, 2).map(([key, label]) => [node("dt", {}, label), node("dd", {}, f[key])])),
-      node("details", { class: "candidate-more" }, node("summary", {}, "Setting, behaviour, comparison and evidence"),
+          node("p", { class: "candidate-meta" }, checks.badge, " ", grounding, grounding && " ", candidate.characteristic.name, " · ", statusNames[candidate.status],
+            candidate.reject_reason && ` (${candidate.reject_reason})`, candidate.edited_fields.length > 0 && ` · edited`))),
+      summaryWithDetails(f.assignment, [
         node("dl", { class: "candidate-fields" },
-          listSections.map(([key, label]) => f[key].length > 0 && [node("dt", {}, label), node("dd", {}, f[key].join("; "))]),
-          textSections.slice(2).map(([key, label]) => [node("dt", {}, label), node("dd", {}, f[key])])),
-        evidenceView("Supporting evidence", candidate.evidence.supporting),
-        evidenceView("Qualifying evidence", candidate.evidence.qualifying),
+          textSections.slice(1).map(([key, label]) => [node("dt", {}, label), node("dd", {}, f[key])]),
+          listSections.map(([key, label]) => f[key].length > 0 && [node("dt", {}, label), node("dd", {}, f[key].join("; "))])),
+        evidenceView("Evidence for it", candidate.evidence.supporting),
+        evidenceView("Evidence that limits it", candidate.evidence.qualifying),
         caveatSections.map(([key, label]) => f[key].length > 0 && node("div", { class: "candidate-caveats" }, node("h4", {}, label),
-          node("ul", {}, f[key].map(entry => node("li", {}, entry)))))),
+          node("ul", {}, f[key].map(entry => node("li", {}, entry))))),
+        node("p", { class: "muted" }, sourced ? "Research found this workflow. " : "Research did not establish this workflow. ",
+          `Written from version ${candidate.environment_revision} of the environment.`)]),
       checks.panel,
       actions);
   }
@@ -249,9 +255,9 @@
       control("title", "Title", false),
       textSections.map(([key, label]) => control(key, label, false)),
       [...listSections, ...caveatSections].map(([key, label]) => control(key, label, true)),
-      node("p", { class: "helper" }, "Your edits are kept separately from the generated text and survive new mining runs."),
+      node("p", { class: "helper" }, "Your edits are kept apart from the generated text and survive new runs."),
       node("div", { class: "form-footer" }, (() => { const cancel = button("Cancel", "secondary"); cancel.addEventListener("click", () => { editing = ""; renderCandidates(); }); return cancel; })(),
-        node("button", { class: "button primary", type: "submit" }, "Save candidate")));
+        node("button", { class: "button primary", type: "submit" }, "Save task idea")));
     form.addEventListener("submit", event => {
       event.preventDefault();
       const fieldsBody = {};

@@ -44,7 +44,7 @@ const guidesTab = (() => {
   function orientationCard(context) {
     return node("section", { class: "guide-card" },
       node("h4", {}, "Prepare a getting-to-know-the-place interview"),
-      node("p", { class: "muted" }, "For a first conversation with someone who does the work. Walk through the work, ask how they spot trouble and work smart, go through one real incident, then the open questions that matter most."),
+      summaryWithDetails("For a first talk with someone who does the work.", node("p", {}, "Walk through the work, ask how they spot trouble and work smart, go through one real incident, then the open questions that matter most.")),
       actionButton("Prepare guide", () => prepare(context, { type: "orientation" }), "primary"));
   }
 
@@ -61,7 +61,7 @@ const guidesTab = (() => {
     prepareButton.disabled = count < minimumTasks || count > maximumTasks;
     return node("section", { class: "guide-card" },
       node("h4", {}, "Prepare a task-check interview"),
-      node("p", { class: "muted" }, "An expert reads each task idea cold, before we say which behaviour we are studying, rates how realistic it is, and only then hears what we are looking for."),
+      summaryWithDetails("An expert rates shortlisted task ideas for realism.", node("p", {}, "The expert reads each task idea before we say which behaviour we are studying, rates how realistic it is, and only then hears what we are looking for.")),
       candidates.length < minimumTasks
         ? node("p", { class: "empty" }, "Shortlist at least two task ideas first. ",
           node("a", { href: "#mining?environment=" + encoded(context.environment.id) }, "Go to task mining"))
@@ -103,7 +103,7 @@ const guidesTab = (() => {
         node("div", {}, node("h4", {}, guideName(guide)), node("p", { class: "muted" }, "Prepared " + formatDate(guide.created_at))),
         node("a", { class: "button secondary", href: `/api/guides/${encoded(guide.id)}.md`, download: "" }, icon("down"), "Download as Markdown")),
       guide.type === "validation" && node("p", { class: "guide-callout" },
-        "Read each task to the expert cold. Don't say which behaviour we are studying until the reveal section, so their first reaction tests whether the task feels real."),
+        "Don't name the behaviour until the reveal section, so the expert's first reaction tests whether the task feels real."),
       (guide.sections || []).map(section => sectionView(section, guide)));
   }
 
@@ -121,7 +121,7 @@ const guidesTab = (() => {
       return;
     }
     setContent(container,
-      node("p", { class: "muted section-intro" }, "Guides are put together from what we know and the open questions. Print or download one before the interview."),
+      node("p", { class: "muted section-intro", title: "Guides are built from the facts and open questions." }, "Prepare a guide before each interview."),
       node("div", { class: "guide-cards" }, orientationCard(context), validationCard(context)),
       node("h4", {}, `Prepared guides (${guides.length})`),
       guides.length ? node("ul", { class: "interview-list" }, guides.map(guide => guideRow(guide, context))) : node("p", { class: "empty" }, "None yet."),
